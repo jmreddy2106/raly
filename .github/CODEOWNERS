@@ -1,0 +1,8 @@
+# Replace example GitHub usernames with actual team members.
+# /apps/web/                     @your-org/frontend-team
+# /apps/api/                     @your-org/backend-team
+# /services/ingestion/           @your-org/ingestion-team
+# /services/document-processing/ @your-org/document-team
+# /services/review-engine/       @your-org/ai-review-team
+# /services/search/              @your-org/search-team
+# /infrastructure/               @your-org/platform-team

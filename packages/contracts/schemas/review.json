@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RalyReview",
+  "type": "object",
+  "required": ["review_id", "paper_id", "status"],
+  "properties": {
+    "review_id": {"type": "string"},
+    "paper_id": {"type": "string"},
+    "overall_score": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+    "dimensions": {"type": "object"},
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "status": {"enum": ["queued", "processing", "completed", "failed"]}
+  }
+}
