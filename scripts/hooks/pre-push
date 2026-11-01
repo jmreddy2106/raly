@@ -1,0 +1,75 @@
+#!/bin/sh
+# Git pre-push hook to enforce Raly collaboration and branching rules:
+# 1. Pushing directly to 'main' is permitted ONLY for the repository owner.
+# 2. Pushing directly to 'dev' is prohibited for all contributors (PR required).
+# 3. Collaborators must push their personal branches and open PRs targeting 'dev'.
+
+remote="$1"
+url="$2"
+
+# Identify repository owner identity
+user_name=$(git config user.name 2>/dev/null)
+user_email=$(git config user.email 2>/dev/null)
+is_owner_flag=$(git config --bool raly.isOwner 2>/dev/null)
+
+is_owner=0
+if [ "$is_owner_flag" = "true" ] || \
+   [ "$user_name" = "jmreddy2106" ] || \
+   [ "$user_email" = "jmreddy.lbrce@gmail.com" ] || \
+   [ "$IS_REPO_OWNER" = "1" ] || \
+   [ "$ALLOW_MAIN_PUSH" = "1" ]; then
+    is_owner=1
+fi
+
+while read local_ref local_oid remote_ref remote_oid
+do
+    # Check if target branch is main
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+        if [ "$is_owner" -eq 1 ]; then
+            echo "[PRE-PUSH INFO] Direct push to 'main' authorized for repository owner (${user_name:-owner})."
+            continue
+        else
+            echo ""
+            echo "====================================================================="
+            echo "[PRE-PUSH ERROR] Direct push to 'main' is restricted to the repository owner!"
+            echo "====================================================================="
+            echo "Collaboration Rules:"
+            echo "  - Collaborators cannot push directly to 'main'."
+            echo "  - Pull and branch from 'dev':"
+            echo "      git checkout dev && git pull origin dev"
+            echo "      git checkout -b feature/<your-name>/<task-name>"
+            echo "  - Push your personal branch and open a Pull Request targeting 'dev'."
+            echo ""
+            echo "See docs/setup/git-collaboration-rules.md for full details."
+            echo "====================================================================="
+            echo ""
+            exit 1
+        fi
+    fi
+
+    # Check if target branch is dev
+    if [ "$remote_ref" = "refs/heads/dev" ]; then
+        if [ "$ALLOW_DEV_PUSH" = "1" ]; then
+            echo "[PRE-PUSH WARN] Direct push to 'dev' permitted via ALLOW_DEV_PUSH override."
+            continue
+        fi
+
+        echo ""
+        echo "====================================================================="
+        echo "[PRE-PUSH ERROR] Direct push to 'dev' is prohibited for all contributors!"
+        echo "====================================================================="
+        echo "Collaboration Rules:"
+        echo "  - Direct pushes to 'dev' bypass code reviews and CI checks."
+        echo "  - Create and push your own personal branch:"
+        echo "      git checkout -b feature/<your-name>/<task-name>"
+        echo "      git push -u origin feature/<your-name>/<task-name>"
+        echo "  - Open a Pull Request on GitHub targeting the 'dev' branch."
+        echo ""
+        echo "See docs/setup/git-collaboration-rules.md for full details."
+        echo "====================================================================="
+        echo ""
+        exit 1
+    fi
+done
+
+exit 0

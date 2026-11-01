@@ -57,11 +57,13 @@ make test
 
 ## Team workflow
 
-- Protect `main`.
-- Work on short-lived feature branches.
+- Protected branches: `main` (production releases) and `dev` (active integration).
+- Collaborators pull only from `dev`. Direct push to `main` is reserved for repository owners; direct push to `dev` is prohibited for all.
+- Each collaborator creates their own feature branch off `dev` (`<type>/<username>/<task>`).
+- Push personal branches to remote and raise Pull Requests targeting `dev`.
+- Require code review approvals and passing CI before merging.
 - Link branches and pull requests to ClickUp tasks.
-- Require code review and passing CI.
-- Agree on API and schema changes before integration.
+- Full details: see [Git Collaboration & Branching Rules](docs/setup/git-collaboration-rules.md).
 
 ## Responsible data collection
 
