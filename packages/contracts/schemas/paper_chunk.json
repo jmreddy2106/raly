@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RalyPaperChunk",
+  "type": "object",
+  "required": ["paper_id", "chunk_index", "content"],
+  "properties": {
+    "id": {"type": "string"},
+    "paper_id": {"type": "string"},
+    "chunk_index": {"type": "integer", "minimum": 0},
+    "section_name": {"type": ["string", "null"]},
+    "page_number": {"type": ["integer", "null"], "minimum": 1},
+    "content": {"type": "string"},
+    "token_count": {"type": "integer", "minimum": 0},
+    "embedding": {
+      "type": "array",
+      "items": {"type": "number"}
+    },
+    "metadata_json": {"type": "object"}
+  }
+}

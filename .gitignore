@@ -20,6 +20,7 @@ node_modules/
 *.sqlite3
 data/uploads/
 data/private/
+data/pdfs/
 data/indexes/
 data/processed/
 *.faiss

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RalyIngestionJob",
+  "type": "object",
+  "required": ["id", "job_name", "source", "status"],
+  "properties": {
+    "id": {"type": "string"},
+    "job_name": {"type": "string"},
+    "source": {"type": "string"},
+    "query": {"type": ["string", "null"]},
+    "publisher_filter": {"type": "array", "items": {"type": "string"}},
+    "target_count": {"type": "integer", "minimum": 0},
+    "collected_count": {"type": "integer", "minimum": 0},
+    "downloaded_count": {"type": "integer", "minimum": 0},
+    "indexed_count": {"type": "integer", "minimum": 0},
+    "failed_count": {"type": "integer", "minimum": 0},
+    "status": {
+      "type": "string",
+      "enum": ["pending", "running", "completed", "failed"]
+    },
+    "error_log": {"type": "array", "items": {"type": "string"}}
+  }
+}

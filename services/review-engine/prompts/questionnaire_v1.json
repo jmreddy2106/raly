@@ -1,0 +1,85 @@
+{
+  "rubric_version": "v1.0.0",
+  "calibration_disclaimer": "These bands should be calibrated against human-reviewed papers before being used in production. They are not equivalent to journal acceptance probabilities.",
+  "descriptive_bands": [
+    {"min_score": 90, "max_score": 100, "label": "Excellent"},
+    {"min_score": 75, "max_score": 89, "label": "Good"},
+    {"min_score": 60, "max_score": 74, "label": "Needs improvement"},
+    {"min_score": 40, "max_score": 59, "label": "Weak"},
+    {"min_score": 0, "max_score": 39, "label": "Major concerns"}
+  ],
+  "questions": [
+    {
+      "question_id": "GRAM-01",
+      "review_dimension": "grammar",
+      "question_text": "Does the manuscript maintain a formal, consistent academic writing register without informal phrasing or contractions?",
+      "signal_key": "formal_tone"
+    },
+    {
+      "question_id": "GRAM-02",
+      "review_dimension": "grammar",
+      "question_text": "Are sentences clear, concise, and free of repeated-word typos or overly dense phrasing?",
+      "signal_key": "readability_and_typos"
+    },
+    {
+      "question_id": "STR-01",
+      "review_dimension": "structure",
+      "question_text": "Does the manuscript include all core academic sections (Abstract, Introduction, Related Work, Methodology, Results, Conclusion, References)?",
+      "signal_key": "section_completeness"
+    },
+    {
+      "question_id": "STR-02",
+      "review_dimension": "structure",
+      "question_text": "Are the sections organized in a logical IMRaD progression?",
+      "signal_key": "logical_ordering"
+    },
+    {
+      "question_id": "CIT-01",
+      "review_dimension": "citations",
+      "question_text": "Are empirical and background claims adequately supported by in-text citations and a dedicated bibliography?",
+      "signal_key": "citation_density"
+    },
+    {
+      "question_id": "CIT-02",
+      "review_dimension": "citations",
+      "question_text": "Do references include persistent identifiers (DOIs/arXiv IDs) and cover recent literature?",
+      "signal_key": "reference_integrity"
+    },
+    {
+      "question_id": "METH-01",
+      "review_dimension": "methodology",
+      "question_text": "Are the dataset/corpus, sample size, and baseline comparisons clearly specified?",
+      "signal_key": "dataset_and_baselines"
+    },
+    {
+      "question_id": "METH-02",
+      "review_dimension": "methodology",
+      "question_text": "Are evaluation metrics, ablation/cross-validation, and methodological limitations rigorously reported?",
+      "signal_key": "metrics_ablation_limitations"
+    },
+    {
+      "question_id": "NOV-01",
+      "review_dimension": "novelty",
+      "question_text": "Are the novelty claims adequately supported by comparisons with previous research?",
+      "signal_key": "novelty_vs_prior_work"
+    },
+    {
+      "question_id": "NOV-02",
+      "review_dimension": "novelty",
+      "question_text": "Are the research contributions clearly articulated and distinct from closely related corpus studies?",
+      "signal_key": "contribution_distinctness"
+    },
+    {
+      "question_id": "REP-01",
+      "review_dimension": "reproducibility",
+      "question_text": "Are quantitative results supported by tables, figures, and variance/error reporting?",
+      "signal_key": "quantitative_evidence"
+    },
+    {
+      "question_id": "REP-02",
+      "review_dimension": "reproducibility",
+      "question_text": "Are code/data artifacts, hyperparameters, seeds, and compute setup disclosed for reproducibility?",
+      "signal_key": "artifacts_and_hyperparams"
+    }
+  ]
+}

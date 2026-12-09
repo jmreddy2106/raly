@@ -1,0 +1,146 @@
+export type AssessmentBand =
+  | "Excellent"
+  | "Good"
+  | "Needs improvement"
+  | "Weak"
+  | "Major concerns"
+  | "Not applicable";
+
+export type PublisherFilter = "all" | "arxiv" | "mdpi" | "springer" | "acm" | "ieee";
+
+export interface QuestionReviewResponse {
+  paper_id: string;
+  review_dimension: string;
+  question_id: string;
+  question_text: string;
+  score: number | null;
+  evidence_quote: string;
+  page_number: number | null;
+  section_name: string | null;
+  supporting_source_dois: string[];
+  recommendation: string;
+  confidence: number;
+  assessment_status: string;
+  model_version: string;
+  review_timestamp: string;
+}
+
+export interface DimensionBreakdown {
+  label: string;
+  score: number | null;
+  band: string;
+  raw_weight: number;
+  percentage_weight: number;
+  normalized_weight: number;
+  weighted_contribution: number;
+  applicable_questions: number;
+  confidence: number;
+  summary: string;
+  metrics: Record<string, unknown>;
+}
+
+export interface SimilarityMatch {
+  paper_id: string;
+  chunk_id: string;
+  score: number;
+  page_number: number | null;
+  note?: string;
+}
+
+export interface ReviewResponse {
+  review_id: string;
+  paper_id: string;
+  status: string;
+  rubric_version: string;
+  overall_score: number | null;
+  grade: string | null;
+  calibration_disclaimer: string;
+  dimensions: Record<string, DimensionBreakdown>;
+  question_responses: QuestionReviewResponse[];
+  findings: Record<string, unknown>[];
+  strengths: string[];
+  weaknesses: string[];
+  recommendations: string[];
+  similarity_matches: SimilarityMatch[];
+  total_pages: number;
+  analyzed_pages: number;
+  free_pages_used: number;
+  billable_pages: number;
+  billing_tier: string;
+}
+
+export interface PaperResponse {
+  paper_id: string;
+  title: string;
+  doi: string | null;
+  arxiv_id: string | null;
+  pmc_id: string | null;
+  openalex_id: string | null;
+  authors: string[];
+  affiliations: string[];
+  publication_year: number | null;
+  published_date: string | null;
+  venue: string | null;
+  publisher: string | null;
+  source: string | null;
+  is_open_access: boolean;
+  oa_status: string | null;
+  license: string | null;
+  pdf_url: string | null;
+  pdf_uri: string | null;
+  pdf_sha256: string | null;
+  pdf_size_bytes: number | null;
+  download_status: string;
+  vector_status: string;
+  abstract: string | null;
+}
+
+export interface PaperListResponse {
+  total: number;
+  items: PaperResponse[];
+}
+
+export interface IngestDOIResponse {
+  paper: PaperResponse;
+  indexed_chunks: number;
+}
+
+export interface SearchMatchResponse {
+  chunk_id: string;
+  paper_id: string;
+  chunk_index: number;
+  content: string;
+  score: number;
+  page_number: number | null;
+  section_name: string | null;
+  metadata_json: Record<string, unknown>;
+}
+
+export interface SemanticSearchResponse {
+  query: string;
+  matches: SearchMatchResponse[];
+}
+
+export interface DescriptiveBandInfo {
+  band: string;
+  min_score?: number;
+  max_score?: number;
+  range?: string;
+  description?: string;
+}
+
+export interface RubricDimensionInfo {
+  label: string;
+  suggested_weight: number;
+  percentage_weight: number;
+  normalized_weight: number;
+}
+
+export interface RubricResponse {
+  rubric_version: string;
+  free_page_allowance: number;
+  calibration_disclaimer: string;
+  descriptive_bands: DescriptiveBandInfo[];
+  raw_weight_sum: number;
+  dimensions: Record<string, RubricDimensionInfo>;
+}

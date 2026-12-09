@@ -2,6 +2,7 @@ openapi: 3.1.0
 info:
   title: Raly API
   version: 0.1.0
+  description: Research discovery, permitted open-access ingestion, and pgvector semantic search API.
 paths:
   /health:
     get:
@@ -9,3 +10,165 @@ paths:
       responses:
         "200":
           description: Service is healthy
+  /api/v1/papers:
+    get:
+      summary: List ingested papers
+      parameters:
+        - name: publisher
+          in: query
+          schema:
+            type: string
+        - name: download_status
+          in: query
+          schema:
+            type: string
+        - name: vector_status
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Paginated list of papers
+  /api/v1/papers/{paper_id}:
+    get:
+      summary: Get paper metadata by paper_id
+      parameters:
+        - name: paper_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paper metadata
+        "404":
+          description: Paper not found
+  /api/v1/papers/ingest/doi:
+    post:
+      summary: Extract metadata, download permitted OA PDF, and optionally vectorize by DOI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doi]
+              properties:
+                doi:
+                  type: string
+                download_pdf:
+                  type: boolean
+                  default: true
+                vectorize:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Ingestion result for the DOI
+  /api/v1/papers/collect:
+    post:
+      summary: Run open-access collector bot across approved sources and publishers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  default: "machine learning"
+                target_count:
+                  type: integer
+                  default: 100
+                publishers:
+                  type: array
+                  items:
+                    type: string
+                  default: ["arxiv", "mdpi", "springer", "acm", "ieee"]
+                download_pdfs:
+                  type: boolean
+                  default: true
+                vectorize:
+                  type: boolean
+                  default: false
+      responses:
+        "200":
+          description: Ingestion job summary
+  /api/v1/search/semantic:
+    post:
+      summary: Semantic vector search over indexed paper chunks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                top_k:
+                  type: integer
+                  default: 10
+                publisher:
+                  type: string
+      responses:
+        "200":
+          description: Ranked chunk matches with similarity scores
+  /api/v1/jobs/{job_id}:
+    get:
+      summary: Get ingestion job status
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ingestion job record
+        "404":
+          description: Job not found
+  /api/v1/reviews/rubric:
+    get:
+      summary: Get SaaS scoring rubric, weights, and free page allowance
+      responses:
+        "200":
+          description: Active scoring rubric
+  /api/v1/reviews/analyze-text:
+    post:
+      summary: Run 6-dimension quality assessment on manuscript text
+      responses:
+        "200":
+          description: Completed quality review report
+  /api/v1/reviews/analyze-pdf:
+    post:
+      summary: Upload PDF and generate quality review report with SaaS page metering
+      responses:
+        "200":
+          description: Completed quality review report
+  /api/v1/reviews/{review_id}:
+    get:
+      summary: Retrieve a persisted paper review report
+      parameters:
+        - name: review_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paper review report
+        "404":
+          description: Review not found

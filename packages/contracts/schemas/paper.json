@@ -7,12 +7,35 @@
     "paper_id": {"type": "string"},
     "title": {"type": "string"},
     "doi": {"type": ["string", "null"]},
+    "arxiv_id": {"type": ["string", "null"]},
+    "pmc_id": {"type": ["string", "null"]},
+    "openalex_id": {"type": ["string", "null"]},
     "authors": {"type": "array", "items": {"type": "string"}},
     "affiliations": {"type": "array", "items": {"type": "string"}},
     "publication_year": {"type": ["integer", "null"]},
+    "published_date": {"type": ["string", "null"]},
     "venue": {"type": ["string", "null"]},
-    "abstract": {"type": ["string", "null"]},
+    "publisher": {"type": ["string", "null"]},
+    "source": {"type": ["string", "null"]},
+    "is_open_access": {"type": "boolean", "default": false},
+    "oa_status": {
+      "type": ["string", "null"],
+      "enum": ["gold", "green", "hybrid", "diamond", "bronze", "closed", null]
+    },
+    "license": {"type": ["string", "null"]},
+    "pdf_url": {"type": ["string", "null"]},
     "pdf_uri": {"type": ["string", "null"]},
-    "source": {"type": ["string", "null"]}
+    "pdf_sha256": {"type": ["string", "null"]},
+    "pdf_size_bytes": {"type": ["integer", "null"]},
+    "download_status": {
+      "type": "string",
+      "enum": ["pending", "downloaded", "skipped_not_oa", "skipped_license", "failed"],
+      "default": "pending"
+    },
+    "vector_status": {
+      "type": "string",
+      "enum": ["pending", "indexed", "failed"],
+      "default": "pending"
+    }
   }
 }

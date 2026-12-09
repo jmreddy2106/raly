@@ -1,0 +1,197 @@
+"""Full paper quality report generator combining 6 dimensions, 1-5 questionnaire, corpus similarity, and SaaS metering."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+from services.review_engine.dimensions import (
+    citations,
+    grammar,
+    methodology,
+    novelty,
+    reproducibility,
+    structure,
+)
+from services.review_engine.evidence.question_evaluator import evaluate_questionnaire
+from services.review_engine.scoring.scorer import (
+    CALIBRATION_DISCLAIMER,
+    SaaSScoringEngine,
+    compute_page_metering,
+)
+
+
+class ReviewReportGenerator:
+    """Orchestrates multi-dimension paper evaluation and structured SaaS report generation."""
+
+    def __init__(
+        self,
+        *,
+        weights: dict[str, float] | None = None,
+        similarity_search_fn: Any = None,
+    ) -> None:
+        self.scorer = SaaSScoringEngine(weights=weights)
+        self.similarity_search_fn = similarity_search_fn
+
+    def review_text(
+        self,
+        *,
+        paper_id: str,
+        text: str,
+        total_pages: int = 1,
+        paid_access: bool = False,
+        review_id: str | None = None,
+        pages: list[Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run all 6 review dimensions + 1-5 questionnaire on manuscript text and return a complete report."""
+        rid = review_id or f"rev-{uuid.uuid4().hex[:12]}"
+        metering = compute_page_metering(total_pages=total_pages, paid_access=paid_access)
+
+        similarity_matches: list[dict[str, Any]] = []
+        if self.similarity_search_fn is not None and text.strip():
+            similarity_matches = self.similarity_search_fn(text[:2000])
+
+        assessments = {
+            "grammar": grammar.assess(text),
+            "structure": structure.assess(text),
+            "citations": citations.assess(text),
+            "methodology": methodology.assess(text),
+            "novelty": novelty.assess(text, similarity_matches=similarity_matches),
+            "reproducibility": reproducibility.assess(text),
+        }
+
+        question_responses = evaluate_questionnaire(
+            paper_id=paper_id,
+            text=text,
+            assessments=assessments,
+            similarity_matches=similarity_matches,
+            pages=pages,
+        )
+
+        scored = self.scorer.aggregate(
+            assessments,
+            question_responses=question_responses,
+        )
+
+        findings: list[dict[str, Any]] = []
+        strengths: list[str] = []
+        weaknesses: list[str] = []
+        recommendations: list[str] = []
+
+        for dim_name in self.scorer.raw_weights:
+            dim_res = assessments.get(dim_name, {})
+            for f in dim_res.get("findings", []):
+                findings.append(f)
+                rec = f.get("recommendation")
+                if rec and f.get("severity") != "info" and rec not in recommendations:
+                    recommendations.append(rec)
+            for s in dim_res.get("strengths", []):
+                if s not in strengths:
+                    strengths.append(s)
+            for w in dim_res.get("weaknesses", []):
+                if w not in weaknesses:
+                    weaknesses.append(w)
+
+        return {
+            "review_id": rid,
+            "paper_id": paper_id,
+            "status": "completed",
+            "rubric_version": scored["rubric_version"],
+            "overall_score": scored["overall_score"],
+            "grade": scored["grade"],
+            "calibration_disclaimer": CALIBRATION_DISCLAIMER,
+            "dimensions": scored["dimensions"],
+            "question_responses": question_responses,
+            "findings": findings,
+            "strengths": strengths,
+            "weaknesses": weaknesses,
+            "recommendations": recommendations,
+            "similarity_matches": similarity_matches,
+            "total_pages": metering.total_pages,
+            "analyzed_pages": metering.analyzed_pages,
+            "free_pages_used": metering.free_pages_used,
+            "billable_pages": metering.billable_pages,
+            "billing_tier": metering.billing_tier,
+        }
+
+    def _review_pages(
+        self,
+        *,
+        paper_id: str,
+        pages: list[Any],
+        paid_access: bool = False,
+        review_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Apply SaaS page metering to extracted pages and run full review."""
+        total_pages = len(pages)
+        metering = compute_page_metering(total_pages=total_pages, paid_access=paid_access)
+        selected_pages = pages[: metering.analyzed_pages] if metering.analyzed_pages > 0 else pages
+        combined_text = "\n\n".join(p.text for p in selected_pages)
+
+        return self.review_text(
+            paper_id=paper_id,
+            text=combined_text,
+            total_pages=total_pages,
+            paid_access=paid_access,
+            review_id=review_id,
+            pages=selected_pages,
+        )
+
+    def review_pdf(
+        self,
+        *,
+        paper_id: str,
+        pdf_path: str | Path,
+        paid_access: bool = False,
+        review_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Extract pages from a PDF (respecting SaaS free/paid page limit) and generate a review."""
+        from services.search.pipeline import _pdf_extractor
+
+        pages = _pdf_extractor.extract_pages_from_pdf(pdf_path)
+        return self._review_pages(
+            paper_id=paper_id,
+            pages=pages,
+            paid_access=paid_access,
+            review_id=review_id,
+        )
+
+    def review_document(
+        self,
+        *,
+        paper_id: str,
+        file_path: str | Path,
+        paid_access: bool = False,
+        review_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Extract pages from any supported document format and generate a metered review."""
+        doc_extractor = _load_document_extractor()
+        pages = doc_extractor.extract_pages_from_file(file_path)
+        return self._review_pages(
+            paper_id=paper_id,
+            pages=pages,
+            paid_access=paid_access,
+            review_id=review_id,
+        )
+
+
+def _load_document_extractor() -> Any:
+    module_name = "raly_document_extractor"
+    if module_name in sys.modules:
+        return sys.modules[module_name]
+    extractor_path = (
+        Path(__file__).resolve().parents[2]
+        / "document-processing"
+        / "extraction"
+        / "document_extractor.py"
+    )
+    spec = importlib.util.spec_from_file_location(module_name, extractor_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load document_extractor from {extractor_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    spec.loader.exec_module(mod)
+    return mod

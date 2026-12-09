@@ -6,9 +6,34 @@
   "properties": {
     "review_id": {"type": "string"},
     "paper_id": {"type": "string"},
+    "status": {"enum": ["queued", "processing", "completed", "failed"]},
+    "rubric_version": {"type": "string"},
     "overall_score": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+    "grade": {"type": ["string", "null"]},
     "dimensions": {"type": "object"},
-    "findings": {"type": "array", "items": {"type": "object"}},
-    "status": {"enum": ["queued", "processing", "completed", "failed"]}
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["dimension", "severity", "location", "evidence", "recommendation", "confidence"],
+        "properties": {
+          "dimension": {"type": "string"},
+          "severity": {"enum": ["info", "low", "medium", "high", "critical"]},
+          "location": {"type": "string"},
+          "evidence": {"type": "string"},
+          "recommendation": {"type": "string"},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "strengths": {"type": "array", "items": {"type": "string"}},
+    "weaknesses": {"type": "array", "items": {"type": "string"}},
+    "recommendations": {"type": "array", "items": {"type": "string"}},
+    "similarity_matches": {"type": "array", "items": {"type": "object"}},
+    "total_pages": {"type": "integer", "minimum": 0},
+    "analyzed_pages": {"type": "integer", "minimum": 0},
+    "free_pages_used": {"type": "integer", "minimum": 0},
+    "billable_pages": {"type": "integer", "minimum": 0},
+    "billing_tier": {"enum": ["free", "pay_as_you_go"]}
   }
 }
