@@ -87,23 +87,29 @@ class PermittedPDFDownloader:
                 paper.download_status = "downloaded"
                 return paper
 
-        self._throttle_domain(paper.pdf_url)
-        try:
-            response = self.client.get(paper.pdf_url)
-            response.raise_for_status()
-        except httpx.HTTPError:
-            paper.download_status = "failed"
-            return paper
+        candidate_urls = [paper.pdf_url]
+        if paper.arxiv_id:
+            arxiv_pdf = f"https://arxiv.org/pdf/{paper.arxiv_id}.pdf"
+            if arxiv_pdf not in candidate_urls:
+                candidate_urls.append(arxiv_pdf)
 
-        content = response.content
-        # Never store HTML paywall or challenge responses as PDFs
-        if not content.startswith(b"%PDF-"):
-            paper.download_status = "failed"
-            return paper
+        for url in candidate_urls:
+            self._throttle_domain(url)
+            try:
+                response = self.client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPError:
+                continue
 
-        dest.write_bytes(content)
-        paper.pdf_uri = str(dest)
-        paper.pdf_sha256 = hashlib.sha256(content).hexdigest()
-        paper.pdf_size_bytes = len(content)
-        paper.download_status = "downloaded"
+            content = response.content
+            if content.startswith(b"%PDF-"):
+                dest.write_bytes(content)
+                paper.pdf_url = url
+                paper.pdf_uri = str(dest)
+                paper.pdf_sha256 = hashlib.sha256(content).hexdigest()
+                paper.pdf_size_bytes = len(content)
+                paper.download_status = "downloaded"
+                return paper
+
+        paper.download_status = "failed"
         return paper

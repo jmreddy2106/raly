@@ -146,3 +146,33 @@ export async function ingestByDoi(
     }),
   });
 }
+
+export interface CollectBatchResponse {
+  job_id: string;
+  target_count: number;
+  collected_count: number;
+  downloaded_count: number;
+  skipped_count: number;
+  failed_count: number;
+  per_publisher: Record<string, number>;
+}
+
+export async function collectOpenAccessBatch(
+  query: string,
+  targetCount = 10,
+  publishers: string[] = ["arxiv", "mdpi", "springer", "acm", "ieee"],
+  downloadPdfs = true,
+  vectorize = true
+): Promise<CollectBatchResponse> {
+  return requestJson<CollectBatchResponse>("/api/v1/papers/collect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query: query.trim() || "machine learning",
+      target_count: targetCount,
+      publishers,
+      download_pdfs: downloadPdfs,
+      vectorize,
+    }),
+  });
+}

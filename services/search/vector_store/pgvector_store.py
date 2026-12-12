@@ -35,7 +35,7 @@ class PgVectorStore(VectorStoreBackend):
                     chunk_index=rec.chunk_index,
                     section_name=rec.section_name,
                     page_number=rec.page_number,
-                    content=rec.content,
+                    content=rec.content.replace("\x00", ""),
                     token_count=rec.token_count,
                     embedding=rec.embedding,
                     metadata_json=rec.metadata_json,

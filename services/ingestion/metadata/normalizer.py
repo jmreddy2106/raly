@@ -223,10 +223,18 @@ def normalize_openalex_work(work: dict[str, Any]) -> NormalizedPaper:
     is_oa = bool(oa_info.get("is_oa", False))
     oa_status = oa_info.get("oa_status")
 
-    pdf_url = best_oa.get("pdf_url") or primary_loc.get("pdf_url") or oa_info.get("oa_url")
-    # If arXiv DOI without direct pdf_url, construct standard arXiv PDF URL
-    if not pdf_url and arxiv_id:
-        pdf_url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
+    pdf_url = best_oa.get("pdf_url") or primary_loc.get("pdf_url")
+    if not pdf_url:
+        for loc in work.get("oa_locations") or []:
+            candidate = loc.get("pdf_url")
+            if candidate and not candidate.lower().endswith((".html", ".htm")):
+                pdf_url = candidate
+                break
+    if not pdf_url or pdf_url.lower().endswith((".html", ".htm")):
+        if arxiv_id:
+            pdf_url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
+        else:
+            pdf_url = pdf_url or oa_info.get("oa_url")
 
     license_val = best_oa.get("license") or primary_loc.get("license")
     publisher = infer_publisher(
