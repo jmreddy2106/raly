@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ingestByDoi, listPapers, searchSemantic } from "../../services/api";
+import {
+  type CollectBatchResponse,
+  collectOpenAccessBatch,
+  ingestByDoi,
+  listPapers,
+  searchSemantic,
+} from "../../services/api";
 import type {
   IngestDOIResponse,
   PaperResponse,
@@ -33,6 +39,13 @@ export const PaperSearchPanel: React.FC = () => {
   const [ingestLoading, setIngestLoading] = useState(false);
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [ingestResult, setIngestResult] = useState<IngestDOIResponse | null>(null);
+
+  // Batch collector bot state
+  const [botQuery, setBotQuery] = useState("machine learning");
+  const [botTarget, setBotTarget] = useState(10);
+  const [botLoading, setBotLoading] = useState(false);
+  const [botError, setBotError] = useState<string | null>(null);
+  const [botResult, setBotResult] = useState<CollectBatchResponse | null>(null);
 
   // Corpus table state
   const [papers, setPapers] = useState<PaperResponse[]>([]);
@@ -95,6 +108,22 @@ export const PaperSearchPanel: React.FC = () => {
       setIngestError(err instanceof Error ? err.message : "DOI ingestion failed.");
     } finally {
       setIngestLoading(false);
+    }
+  };
+
+  const handleRunBot = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBotLoading(true);
+    setBotError(null);
+    setBotResult(null);
+    try {
+      const res = await collectOpenAccessBatch(botQuery, botTarget);
+      setBotResult(res);
+      await loadCorpus(publisher);
+    } catch (err) {
+      setBotError(err instanceof Error ? err.message : "Collector bot failed.");
+    } finally {
+      setBotLoading(false);
     }
   };
 
@@ -241,6 +270,51 @@ export const PaperSearchPanel: React.FC = () => {
             <strong>Ingested:</strong> {ingestResult.paper.title} (
             <code>{ingestResult.paper.paper_id}</code>) · Indexed{" "}
             <strong>{ingestResult.indexed_chunks}</strong> chunks.
+          </div>
+        )}
+      </section>
+
+      {/* OA Collector Bot */}
+      <section className="card">
+        <div className="section-heading">
+          <div>
+            <h2>OA Collector Bot (Auto-Index to pgvector)</h2>
+            <p className="muted">
+              Continuous background collector is active in Docker; you can also trigger an on-demand batch across arXiv, MDPI, Springer, ACM &amp; IEEE.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleRunBot} className="search-bar-form">
+          <input
+            type="text"
+            className="search-input"
+            value={botQuery}
+            onChange={(e) => setBotQuery(e.target.value)}
+            placeholder="Topic query (e.g. machine learning, clinical trials)"
+          />
+          <select
+            value={botTarget}
+            onChange={(e) => setBotTarget(Number(e.target.value))}
+            aria-label="Target papers count"
+          >
+            <option value={5}>5 papers</option>
+            <option value={10}>10 papers</option>
+            <option value={25}>25 papers</option>
+            <option value={50}>50 papers</option>
+          </select>
+          <button type="submit" className="btn btn-primary" disabled={botLoading}>
+            {botLoading ? "Collecting & Indexing..." : "Run Collector Batch"}
+          </button>
+        </form>
+        {botError && (
+          <div className="alert alert-error" role="alert">
+            {botError}
+          </div>
+        )}
+        {botResult && (
+          <div className="alert alert-success" role="status">
+            <strong>Batch Complete:</strong> Collected <strong>{botResult.collected_count}</strong> papers, downloaded{" "}
+            <strong>{botResult.downloaded_count}</strong> PDFs into <code>pgvector</code>.
           </div>
         )}
       </section>

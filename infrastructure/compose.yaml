@@ -17,6 +17,24 @@ services:
       postgres:
         condition: service_healthy
 
+  collector:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "services.ingestion.bot.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://raly:${POSTGRES_PASSWORD}@postgres:5432/raly
+      PYTHONPATH: /app
+      RALY_PDF_DIR: /app/data/pdfs
+      RALY_COLLECTOR_MAX_PAPERS: "5000"
+      RALY_COLLECTOR_BATCH_SIZE: "15"
+      RALY_COLLECTOR_INTERVAL_SECONDS: "30"
+    volumes:
+      - ../data/pdfs:/app/data/pdfs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   web:
     build:
       context: ../apps/web

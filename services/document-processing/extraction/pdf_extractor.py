@@ -34,7 +34,7 @@ def extract_pages_from_pdf(pdf_path: str | Path) -> list[PageText]:
     reader = PdfReader(str(path))
     pages: list[PageText] = []
     for idx, page in enumerate(reader.pages, start=1):
-        raw_text = page.extract_text() or ""
+        raw_text = (page.extract_text() or "").replace("\x00", "")
         cleaned = " ".join(raw_text.split())
         if cleaned:
             pages.append(PageText(page_number=idx, text=cleaned))
