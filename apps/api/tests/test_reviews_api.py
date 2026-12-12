@@ -39,7 +39,7 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         rubric_resp = client.get("/api/v1/reviews/rubric")
         assert rubric_resp.status_code == 200
         rubric = rubric_resp.json()
-        assert rubric["free_page_allowance"] == 2
+        assert rubric["free_page_allowance"] is None
         assert rubric["dimensions"]["methodology"]["suggested_weight"] == 0.25
         assert rubric["dimensions"]["novelty"]["suggested_weight"] == 0.25
         assert len(rubric["descriptive_bands"]) == 5
@@ -47,6 +47,11 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         q_resp = client.get("/api/v1/reviews/questionnaire")
         assert q_resp.status_code == 200
         assert len(q_resp.json()["questions"]) == 12
+
+        llm_resp = client.get("/api/v1/reviews/llm-models")
+        assert llm_resp.status_code == 200
+        models = llm_resp.json()["models"]
+        assert any(m["id"] == "heuristic:default" for m in models)
 
         analyze_resp = client.post(
             "/api/v1/reviews/analyze-text",
@@ -67,9 +72,32 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         review = analyze_resp.json()
         assert review["status"] == "completed"
         assert 0 <= review["overall_score"] <= 100
-        assert review["analyzed_pages"] == 2
-        assert review["billable_pages"] == 4
+        assert review["analyzed_pages"] == 6
+        assert review["billable_pages"] == 0
+        assert review["suggested_decision"] in {"accept", "minor_revision", "major_revision", "reject"}
         assert len(review["question_responses"]) == 12
+
+        decision_resp = client.post(
+            f"/api/v1/reviews/{review['review_id']}/decision",
+            json={
+                "decision": "minor_revision",
+                "notes": "Add ablation table.",
+                "author_email": "author@university.edu",
+                "paper_title": "Sample Paper",
+                "send_email": True,
+            },
+        )
+        assert decision_resp.status_code == 200
+        dec_data = decision_resp.json()
+        assert dec_data["editor_decision"] == "minor_revision"
+        assert dec_data["editor_notes"] == "Add ablation table."
+        assert dec_data["email_notification"]["status"] == "logged"
+        assert dec_data["email_notification"]["to"] == "author@university.edu"
+
+        pdf_report_resp = client.get(f"/api/v1/reviews/{review['review_id']}/report.pdf")
+        assert pdf_report_resp.status_code == 200
+        assert pdf_report_resp.headers["content-type"] == "application/pdf"
+        assert pdf_report_resp.content.startswith(b"%PDF-")
 
         get_resp = client.get(f"/api/v1/reviews/{review['review_id']}")
         assert get_resp.status_code == 200

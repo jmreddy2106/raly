@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+EditorDecisionType = Literal["accept", "minor_revision", "major_revision", "reject"]
+
+
+class EditorDecisionRequest(BaseModel):
+    decision: EditorDecisionType
+    notes: str | None = None
+    author_email: str | None = None
+    paper_title: str | None = None
+    send_email: bool = True
 
 
 class QuestionReviewResponseSchema(BaseModel):
@@ -35,6 +45,7 @@ class ReviewTextRequest(BaseModel):
     total_pages: int = Field(default=1, ge=1)
     paid_access: bool = False
     check_similarity: bool = True
+    llm_model: str = "heuristic:default"
 
 
 class ReviewResponse(BaseModel):
@@ -46,6 +57,11 @@ class ReviewResponse(BaseModel):
     rubric_version: str
     overall_score: float | None = None
     grade: str | None = None
+    suggested_decision: str | None = None
+    editor_decision: str | None = None
+    editor_notes: str | None = None
+    decided_at: datetime | None = None
+    email_notification: dict[str, Any] | None = None
     calibration_disclaimer: str = (
         "These bands should be calibrated against human-reviewed papers before being used "
         "in production. They are not equivalent to journal acceptance probabilities."

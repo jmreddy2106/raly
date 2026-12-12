@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS paper_reviews (
     status VARCHAR(32) NOT NULL DEFAULT 'queued',
     rubric_version VARCHAR(32) NOT NULL DEFAULT 'v1.0.0',
     overall_score DOUBLE PRECISION,
-    grade VARCHAR(8),
+    grade VARCHAR(64),
     dimensions JSONB NOT NULL DEFAULT '{}'::jsonb,
     findings JSONB NOT NULL DEFAULT '[]'::jsonb,
     strengths JSONB NOT NULL DEFAULT '[]'::jsonb,

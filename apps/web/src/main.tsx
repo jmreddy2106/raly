@@ -141,13 +141,26 @@ function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand">
+          <a
+            href="/"
+            className="brand"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab("review");
+              setLatestReview(null);
+              if (window.location.pathname !== "/") {
+                window.history.pushState({}, "", "/");
+              }
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            title="Go to Raly Home"
+          >
             <img src="/logo.png" alt="Raly logo" className="brand-logo" />
             <div>
               <h1 className="brand-title">Raly</h1>
               <p className="brand-subtitle">Research Reviewed. Insights Revealed.</p>
             </div>
-          </div>
+          </a>
 
           <nav className="nav-tabs" aria-label="Primary navigation">
             <button
@@ -178,8 +191,11 @@ function App() {
       <main className="main-content">
         {activeTab === "review" && (
           <>
-            <PaperUploadPanel onReviewComplete={(review) => setLatestReview(review)} />
-            {latestReview && <ReviewReportView review={latestReview} />}
+            <PaperUploadPanel
+              onReviewStart={() => setLatestReview(null)}
+              onReviewComplete={(review) => setLatestReview(review)}
+            />
+            {latestReview && <ReviewReportView key={latestReview.review_id} review={latestReview} />}
           </>
         )}
 

@@ -59,7 +59,7 @@ interface PickedFile {
 export function UploadReviewScreen() {
   const [mode, setMode] = useState<InputMode>('document');
   const [paperId, setPaperId] = useState('uploaded-paper');
-  const [paidAccess, setPaidAccess] = useState(false);
+  const [paidAccess] = useState(true);
   const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
 
   const [manuscriptText, setManuscriptText] = useState('');
@@ -275,22 +275,14 @@ export function UploadReviewScreen() {
           </View>
         )}
 
-        {/* SaaS Metering Toggle */}
+        {/* Full-paper analysis enabled */}
         <View style={styles.switchRow}>
           <View style={styles.switchTextWrap}>
-            <Text style={styles.switchLabel}>Paid Access (Full Paper)</Text>
+            <Text style={styles.switchLabel}>Full-Paper Scan Enabled</Text>
             <Text style={styles.helperText}>
-              {paidAccess
-                ? 'Pay-as-you-go: analyzes all pages'
-                : 'Free tier: analyzes first 2 pages'}
+              All pages of the manuscript are scanned and reviewed.
             </Text>
           </View>
-          <Switch
-            value={paidAccess}
-            onValueChange={setPaidAccess}
-            trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-            thumbColor={paidAccess ? COLORS.primary : '#F8FAFC'}
-          />
         </View>
 
         {error && (

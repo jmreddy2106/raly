@@ -47,6 +47,12 @@ export interface SimilarityMatch {
   note?: string;
 }
 
+export type EditorDecisionType =
+  | "accept"
+  | "minor_revision"
+  | "major_revision"
+  | "reject";
+
 export interface ReviewResponse {
   review_id: string;
   paper_id: string;
@@ -54,6 +60,16 @@ export interface ReviewResponse {
   rubric_version: string;
   overall_score: number | null;
   grade: string | null;
+  suggested_decision?: EditorDecisionType | null;
+  editor_decision?: EditorDecisionType | null;
+  editor_notes?: string | null;
+  decided_at?: string | null;
+  email_notification?: {
+    status: string;
+    provider: string;
+    to: string;
+    subject: string;
+  } | null;
   calibration_disclaimer: string;
   dimensions: Record<string, DimensionBreakdown>;
   question_responses: QuestionReviewResponse[];
@@ -119,6 +135,13 @@ export interface SearchMatchResponse {
 export interface SemanticSearchResponse {
   query: string;
   matches: SearchMatchResponse[];
+}
+
+export interface LocalLLMOption {
+  id: string;
+  provider: string;
+  model: string;
+  label: string;
 }
 
 export interface DescriptiveBandInfo {

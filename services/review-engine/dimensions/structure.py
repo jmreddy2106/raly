@@ -20,6 +20,16 @@ EXPECTED_SECTIONS = [
     ("references", re.compile(r"\b(references|bibliography)\b", re.IGNORECASE)),
 ]
 
+HEADING_SECTIONS = [
+    ("abstract", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:\d+\.?\s*)?abstract\b", re.IGNORECASE)),
+    ("introduction", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:I|1)\.?\s*)?introduction\b", re.IGNORECASE)),
+    ("related_work", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:II|2)\.?\s*)?(?:related work|literature review|background)\b", re.IGNORECASE)),
+    ("methodology", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:III|3|2)\.?\s*)?(?:methodology|methods|proposed method|approach)\b", re.IGNORECASE)),
+    ("results", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:IV|V|4|5)\.?\s*)?(?:results|experiments|evaluation|experimental setup)\b", re.IGNORECASE)),
+    ("conclusion", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:V|VI|5|6)\.?\s*)?(?:conclusion|conclusions)\b", re.IGNORECASE)),
+    ("references", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:references|bibliography)\b", re.IGNORECASE)),
+]
+
 
 def assess(text: str) -> dict:
     """Return an evidence-backed assessment for manuscript structure and organization."""
@@ -44,21 +54,29 @@ def assess(text: str) -> dict:
         ).model_dump()
 
     found_positions: dict[str, int] = {}
+    heading_positions: dict[str, int] = {}
     missing_sections: list[str] = []
 
+    heading_map = dict(HEADING_SECTIONS)
     for name, pattern in EXPECTED_SECTIONS:
-        match = pattern.search(cleaned)
-        if match:
-            found_positions[name] = match.start()
+        h_match = heading_map[name].search(cleaned)
+        if h_match:
+            found_positions[name] = h_match.start()
+            heading_positions[name] = h_match.start()
         else:
-            missing_sections.append(name)
+            match = pattern.search(cleaned)
+            if match:
+                found_positions[name] = match.start()
+            else:
+                missing_sections.append(name)
 
     coverage_ratio = len(found_positions) / len(EXPECTED_SECTIONS)
     score = 30.0 + coverage_ratio * 65.0
 
-    # Verify logical ordering of found sections
+    # Verify logical ordering using detected section headings (avoids false positives from body mentions)
     ordered_keys = [name for name, _ in EXPECTED_SECTIONS if name in found_positions]
-    positions_in_order = [found_positions[k] for k in ordered_keys]
+    heading_ordered = [name for name, _ in EXPECTED_SECTIONS if name in heading_positions]
+    positions_in_order = [heading_positions[k] for k in heading_ordered]
     in_order = positions_in_order == sorted(positions_in_order)
     if in_order and len(found_positions) >= 4:
         score += 5.0

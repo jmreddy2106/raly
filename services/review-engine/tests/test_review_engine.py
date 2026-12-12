@@ -134,13 +134,14 @@ def test_saas_scoring_engine_normalization_and_metering():
         "reproducibility",
     }
     assert report["total_pages"] == 10
-    assert report["analyzed_pages"] == 2
-    assert report["free_pages_used"] == 2
-    assert report["billable_pages"] == 8
-    assert report["billing_tier"] == "free"
+    assert report["analyzed_pages"] == 10
+    assert report["free_pages_used"] == 10
+    assert report["billable_pages"] == 0
+    assert report["billing_tier"] == "full_paper"
+    assert report["suggested_decision"] in {"accept", "minor_revision", "major_revision", "reject"}
 
-    paid_metering = compute_page_metering(total_pages=10, paid_access=True)
-    assert paid_metering.analyzed_pages == 10
-    assert paid_metering.free_pages_used == 2
-    assert paid_metering.billable_pages == 8
-    assert paid_metering.billing_tier == "pay_as_you_go"
+    full_metering = compute_page_metering(total_pages=10, paid_access=False)
+    assert full_metering.analyzed_pages == 10
+    assert full_metering.free_pages_used == 10
+    assert full_metering.billable_pages == 0
+    assert full_metering.billing_tier == "full_paper"

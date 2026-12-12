@@ -83,7 +83,11 @@ export default function App() {
 
       {/* Header */}
       <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <TouchableOpacity
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+          onPress={() => setActiveTab('review')}
+          accessibilityLabel="Go to Raly Home"
+        >
           <Image
             source={require('./assets/icon.png')}
             style={{ width: 34, height: 34, borderRadius: 8 }}
@@ -92,7 +96,7 @@ export default function App() {
             <Text style={styles.brandTitle}>Raly</Text>
             <Text style={styles.headerSubtitle}>{currentTab.title}</Text>
           </View>
-        </View>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.settingsBtn}
           onPress={() => {

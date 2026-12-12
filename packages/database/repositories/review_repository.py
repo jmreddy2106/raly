@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -79,3 +80,19 @@ class ReviewRepository:
     def list_active_questions(self) -> list[ReviewQuestion]:
         stmt = select(ReviewQuestion).where(ReviewQuestion.is_active.is_(True))
         return list(self.session.scalars(stmt).all())
+
+    def record_editor_decision(
+        self,
+        review_id: str,
+        *,
+        decision: str,
+        notes: str | None = None,
+    ) -> PaperReview | None:
+        review = self.get_by_review_id(review_id)
+        if review is None:
+            return None
+        review.editor_decision = decision
+        review.editor_notes = notes
+        review.decided_at = datetime.now(UTC)
+        self.session.flush()
+        return review

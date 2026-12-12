@@ -1,5 +1,7 @@
 import type {
+  EditorDecisionType,
   IngestDOIResponse,
+  LocalLLMOption,
   PaperListResponse,
   ReviewResponse,
   RubricResponse,
@@ -36,19 +38,25 @@ export async function fetchRubric(): Promise<RubricResponse> {
   return requestJson<RubricResponse>("/api/v1/reviews/rubric");
 }
 
+export async function fetchLocalLlmModels(): Promise<{ models: LocalLLMOption[] }> {
+  return requestJson<{ models: LocalLLMOption[] }>("/api/v1/reviews/llm-models");
+}
+
 export async function uploadDocumentForReview(
   file: File,
   paperId: string,
   paidAccess: boolean,
-  checkSimilarity: boolean
+  checkSimilarity: boolean,
+  llmModel: string = "heuristic:default"
 ): Promise<ReviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("paper_id", paperId.trim() || "uploaded-paper");
   formData.append("paid_access", String(paidAccess));
   formData.append("check_similarity", String(checkSimilarity));
+  formData.append("llm_model", llmModel);
 
-  return requestJson<ReviewResponse>("/api/v1/reviews/analyze-pdf", {
+  return requestJson<ReviewResponse>("/api/v1/reviews/analyze-document", {
     method: "POST",
     body: formData,
   });
@@ -59,7 +67,8 @@ export async function analyzeTextForReview(
   text: string,
   totalPages: number,
   paidAccess: boolean,
-  checkSimilarity: boolean
+  checkSimilarity: boolean,
+  llmModel: string = "heuristic:default"
 ): Promise<ReviewResponse> {
   return requestJson<ReviewResponse>("/api/v1/reviews/analyze-text", {
     method: "POST",
@@ -70,6 +79,29 @@ export async function analyzeTextForReview(
       total_pages: Math.max(1, Math.floor(totalPages || 1)),
       paid_access: paidAccess,
       check_similarity: checkSimilarity,
+      llm_model: llmModel,
+    }),
+  });
+}
+
+export function getReviewPdfDownloadUrl(reviewId: string): string {
+  return `${API_BASE_URL}/api/v1/reviews/${encodeURIComponent(reviewId)}/report.pdf`;
+}
+
+export async function submitEditorDecision(
+  reviewId: string,
+  decision: EditorDecisionType,
+  notes?: string,
+  authorEmail?: string
+): Promise<ReviewResponse> {
+  return requestJson<ReviewResponse>(`/api/v1/reviews/${encodeURIComponent(reviewId)}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      decision,
+      notes: notes || null,
+      author_email: authorEmail || null,
+      send_email: Boolean(authorEmail),
     }),
   });
 }

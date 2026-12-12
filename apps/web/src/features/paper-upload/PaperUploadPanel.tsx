@@ -1,8 +1,13 @@
-import React, { useRef, useState } from "react";
-import { analyzeTextForReview, uploadDocumentForReview } from "../../services/api";
-import type { ReviewResponse } from "../../types/raly";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  analyzeTextForReview,
+  fetchLocalLlmModels,
+  uploadDocumentForReview,
+} from "../../services/api";
+import type { LocalLLMOption, ReviewResponse } from "../../types/raly";
 
 interface PaperUploadPanelProps {
+  onReviewStart?: () => void;
   onReviewComplete: (review: ReviewResponse) => void;
 }
 
@@ -31,25 +36,57 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComplete }) => {
+export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
+  onReviewStart,
+  onReviewComplete,
+}) => {
   const [mode, setMode] = useState<InputMode>("file");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [paperId, setPaperId] = useState("uploaded-paper");
   const [pastedText, setPastedText] = useState("");
   const [totalPages, setTotalPages] = useState(4);
-  const [paidAccess, setPaidAccess] = useState(false);
+  const [paidAccess] = useState(true);
   const [checkSimilarity, setCheckSimilarity] = useState(true);
+  const [llmModels, setLlmModels] = useState<LocalLLMOption[]>([
+    {
+      id: "heuristic:default",
+      provider: "heuristic",
+      model: "default",
+      label: "Offline Heuristic (No LLM)",
+    },
+  ]);
+  const [selectedLlm, setSelectedLlm] = useState("");
+  const [loadingModels, setLoadingModels] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const data = await fetchLocalLlmModels();
+      if (data.models.length > 0) {
+        setLlmModels(data.models);
+      }
+    } catch {
+      // Keep default heuristic option if API unreachable
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadModels();
+  }, []);
 
   const handleFileSelected = (file: File | null) => {
     if (!file) return;
     setSelectedFile(file);
     setPaperId(sanitizePaperId(file.name));
     setError(null);
+    onReviewStart?.();
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -63,12 +100,18 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComp
     event.preventDefault();
     setError(null);
 
+    if (!selectedLlm) {
+      setError("Please select a Local LLM model before running the quality review.");
+      return;
+    }
+
     if (mode === "file") {
       if (!selectedFile) {
         setError("Please select or drop a manuscript file to analyze.");
         return;
       }
       setLoading(true);
+      onReviewStart?.();
       try {
         const ext = getExtension(selectedFile.name);
         if (TEXT_READABLE_EXTENSIONS.has(ext)) {
@@ -79,7 +122,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComp
             text,
             estimatedPages,
             paidAccess,
-            checkSimilarity
+            checkSimilarity,
+            selectedLlm
           );
           onReviewComplete(review);
         } else {
@@ -87,7 +131,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComp
             selectedFile,
             paperId,
             paidAccess,
-            checkSimilarity
+            checkSimilarity,
+            selectedLlm
           );
           onReviewComplete(review);
         }
@@ -110,7 +155,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComp
         pastedText,
         totalPages,
         paidAccess,
-        checkSimilarity
+        checkSimilarity,
+        selectedLlm
       );
       onReviewComplete(review);
     } catch (err) {
@@ -237,23 +283,44 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({ onReviewComp
             />
           </label>
 
-          <div className="toggles-group">
-            <label className="toggle-card">
-              <input
-                type="checkbox"
-                checked={paidAccess}
-                onChange={(e) => setPaidAccess(e.target.checked)}
-              />
-              <div>
-                <strong>{paidAccess ? "Pay-as-you-go (Full paper)" : "Free tier (First 2 pages)"}</strong>
-                <span className="muted">
-                  {paidAccess
-                    ? "Analyze all pages beyond the 2-page free allowance."
-                    : "Analyze up to 2 pages free; remaining pages are metered."}
-                </span>
-              </div>
-            </label>
+          <label className="field">
+            <span>Local LLM (Required for Strengths, Weaknesses &amp; Recommendations)</span>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <select
+                required
+                value={selectedLlm}
+                onChange={(e) => {
+                  setSelectedLlm(e.target.value);
+                  setError(null);
+                }}
+                style={{ flex: 1, padding: "0.55rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+              >
+                <option value="" disabled>
+                  -- Select a Local LLM (Required) --
+                </option>
+                {llmModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void loadModels()}
+                disabled={loadingModels}
+              >
+                {loadingModels ? "..." : "Refresh"}
+              </button>
+            </div>
+            {llmModels.length <= 1 && (
+              <span className="muted" style={{ fontSize: "0.8rem" }}>
+                No local LLM models detected yet. Run <code>ollama pull llama3.2</code> (or start LM Studio) and click Refresh.
+              </span>
+            )}
+          </label>
 
+          <div className="toggles-group">
             <label className="toggle-card">
               <input
                 type="checkbox"

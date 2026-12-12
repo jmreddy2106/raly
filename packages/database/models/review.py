@@ -25,6 +25,10 @@ class PaperReview(Base):
 
     overall_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     grade: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    suggested_decision: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    editor_decision: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    editor_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     dimensions: Mapped[dict[str, Any]] = mapped_column(PortableJSONB, nullable=False, default=dict)
     findings: Mapped[list[dict[str, Any]]] = mapped_column(PortableJSONB, nullable=False, default=list)

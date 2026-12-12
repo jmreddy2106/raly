@@ -7,9 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 from packages.database.models.review import PaperReview
 from packages.database.repositories.review_repository import ReviewRepository
+from services.notifications.email_service import send_editor_decision_email
 from services.review_engine_bridge import ensure_review_engine_registered
 from services.search.pipeline import PaperVectorizationPipeline
 from services.search.vector_store.pgvector_store import PgVectorStore
@@ -17,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies.database import get_db
 from app.schemas.review import (
+    EditorDecisionRequest,
     QuestionReviewResponseSchema,
     ReviewResponse,
     ReviewTextRequest,
@@ -24,6 +27,8 @@ from app.schemas.review import (
 
 ensure_review_engine_registered()
 
+from services.review_engine.evidence.question_evaluator import evaluate_questionnaire  # noqa: F401
+from services.review_engine.llm.local_llm import list_available_local_models
 from services.review_engine.prompts.questionnaire_loader import load_questionnaire
 from services.review_engine.prompts.rubric_v1 import (
     DEFAULT_DIMENSION_WEIGHTS,
@@ -33,6 +38,9 @@ from services.review_engine.prompts.rubric_v1 import (
 from services.review_engine.report_generation.generator import (
     ReviewReportGenerator,
     _load_document_extractor,
+)
+from services.review_engine.report_generation.pdf_exporter import (
+    generate_review_pdf_bytes,
 )
 from services.review_engine.scoring.scorer import (
     CALIBRATION_DISCLAIMER,
@@ -82,6 +90,9 @@ def _persist_report(db: Session, report: dict[str, Any]) -> None:
         rubric_version=report["rubric_version"],
         overall_score=report["overall_score"],
         grade=report["grade"],
+        suggested_decision=report.get("suggested_decision"),
+        editor_decision=report.get("editor_decision"),
+        editor_notes=report.get("editor_notes"),
         dimensions=report["dimensions"],
         findings=report["findings"],
         strengths=report["strengths"],
@@ -132,12 +143,20 @@ def get_supported_formats() -> dict[str, list[str]]:
     return {"formats": sorted(SUPPORTED_EXTENSIONS)}
 
 
+@router.get("/llm-models")
+def get_local_llm_models() -> dict[str, list[dict[str, str]]]:
+    """Return available local LLM models (Ollama, LM Studio/OpenAI-compatible, and offline heuristic)."""
+    return {"models": list_available_local_models()}
+
+
 @router.post("/analyze-text", response_model=ReviewResponse)
 def analyze_text(
     payload: ReviewTextRequest,
     db: Annotated[Session, Depends(get_db)],
 ) -> ReviewResponse:
     """Analyze manuscript text across all 6 quality dimensions + 1-5 questionnaire and persist."""
+    if not payload.llm_model or not payload.llm_model.strip():
+        raise HTTPException(status_code=400, detail="A Local LLM model must be selected.")
     generator = ReviewReportGenerator(
         similarity_search_fn=_build_similarity_fn(db, payload.check_similarity),
     )
@@ -146,6 +165,7 @@ def analyze_text(
         text=payload.text,
         total_pages=payload.total_pages,
         paid_access=payload.paid_access,
+        llm_model=payload.llm_model,
     )
     _persist_report(db, report)
     return ReviewResponse(**report)
@@ -158,8 +178,9 @@ async def analyze_uploaded_pdf(
     paper_id: Annotated[str, Form()] = "uploaded-paper",
     paid_access: Annotated[bool, Form()] = False,
     check_similarity: Annotated[bool, Form()] = True,
+    llm_model: Annotated[str, Form()] = "heuristic:default",
 ) -> ReviewResponse:
-    """Upload a PDF, apply SaaS freemium page metering (2 free pages), and generate a quality report."""
+    """Upload a PDF and generate a full-paper quality report."""
     content = await file.read()
     if not content.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF.")
@@ -174,6 +195,7 @@ async def analyze_uploaded_pdf(
             paper_id=paper_id,
             pdf_path=Path(tmp.name),
             paid_access=paid_access,
+            llm_model=llm_model,
         )
 
     _persist_report(db, report)
@@ -187,8 +209,11 @@ async def analyze_uploaded_document(
     paper_id: Annotated[str, Form()] = "uploaded-paper",
     paid_access: Annotated[bool, Form()] = False,
     check_similarity: Annotated[bool, Form()] = True,
+    llm_model: Annotated[str, Form()] = "heuristic:default",
 ) -> ReviewResponse:
     """Upload any supported document (.pdf, .md, .txt, .doc, .docx, .rtf, .tex, .html, .htm) and generate a quality report."""
+    if not llm_model or not llm_model.strip():
+        raise HTTPException(status_code=400, detail="A Local LLM model must be selected.")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
@@ -211,6 +236,7 @@ async def analyze_uploaded_document(
                 paper_id=paper_id,
                 file_path=Path(tmp.name),
                 paid_access=paid_access,
+                llm_model=llm_model,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -233,6 +259,68 @@ def list_reviews_for_paper(
         resp.question_responses = [QuestionReviewResponseSchema.model_validate(q) for q in q_rows]
         results.append(resp)
     return results
+
+
+@router.post("/{review_id}/decision", response_model=ReviewResponse)
+def set_editor_decision(
+    review_id: str,
+    payload: EditorDecisionRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> ReviewResponse:
+    """Record the editor's final decision and optionally notify the author(s) by email."""
+    repo = ReviewRepository(db)
+    review = repo.record_editor_decision(
+        review_id,
+        decision=payload.decision,
+        notes=payload.notes,
+    )
+    if review is None:
+        raise HTTPException(status_code=404, detail=f"Review not found: {review_id}")
+    q_rows = repo.get_question_responses(review_id)
+    resp = ReviewResponse.model_validate(review)
+    resp.question_responses = [QuestionReviewResponseSchema.model_validate(q) for q in q_rows]
+
+    if payload.send_email and payload.author_email:
+        base_url = str(request.base_url).rstrip("/")
+        report_url = f"{base_url}/api/v1/reviews/{review_id}/report.pdf"
+        resp.email_notification = send_editor_decision_email(
+            to_email=payload.author_email,
+            paper_id=review.paper_id,
+            paper_title=payload.paper_title,
+            review_id=review_id,
+            decision=payload.decision,
+            overall_score=review.overall_score,
+            grade=review.grade,
+            editor_notes=payload.notes,
+            report_url=report_url,
+        )
+
+    return resp
+
+
+@router.get("/{review_id}/report.pdf")
+def download_review_pdf(
+    review_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    """Generate and download the full paper quality review report as a .pdf file."""
+    repo = ReviewRepository(db)
+    review = repo.get_by_review_id(review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail=f"Review not found: {review_id}")
+    q_rows = repo.get_question_responses(review_id)
+    resp = ReviewResponse.model_validate(review)
+    resp.question_responses = [QuestionReviewResponseSchema.model_validate(q) for q in q_rows]
+
+    pdf_bytes = generate_review_pdf_bytes(resp.model_dump())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="raly-review-{review_id}.pdf"'
+        },
+    )
 
 
 @router.get("/{review_id}", response_model=ReviewResponse)

@@ -17,10 +17,12 @@ from services.review_engine.dimensions import (
     structure,
 )
 from services.review_engine.evidence.question_evaluator import evaluate_questionnaire
+from services.review_engine.llm.local_llm import generate_llm_insights
 from services.review_engine.scoring.scorer import (
     CALIBRATION_DISCLAIMER,
     SaaSScoringEngine,
     compute_page_metering,
+    suggest_editor_decision,
 )
 
 
@@ -45,6 +47,7 @@ class ReviewReportGenerator:
         paid_access: bool = False,
         review_id: str | None = None,
         pages: list[Any] | None = None,
+        llm_model: str = "heuristic:default",
     ) -> dict[str, Any]:
         """Run all 6 review dimensions + 1-5 questionnaire on manuscript text and return a complete report."""
         rid = review_id or f"rev-{uuid.uuid4().hex[:12]}"
@@ -95,6 +98,23 @@ class ReviewReportGenerator:
                 if w not in weaknesses:
                     weaknesses.append(w)
 
+        llm_insights = generate_llm_insights(
+            llm_model=llm_model,
+            text=text,
+            dimensions=scored["dimensions"],
+            overall_score=scored["overall_score"],
+            grade=scored["grade"],
+        )
+        if llm_insights is not None:
+            strengths = llm_insights["strengths"] or strengths
+            weaknesses = llm_insights["weaknesses"] or weaknesses
+            recommendations = llm_insights["recommendations"] or recommendations
+
+        suggested_decision = suggest_editor_decision(
+            scored["overall_score"],
+            scored["dimensions"],
+        )
+
         return {
             "review_id": rid,
             "paper_id": paper_id,
@@ -102,6 +122,9 @@ class ReviewReportGenerator:
             "rubric_version": scored["rubric_version"],
             "overall_score": scored["overall_score"],
             "grade": scored["grade"],
+            "suggested_decision": suggested_decision,
+            "editor_decision": None,
+            "editor_notes": None,
             "calibration_disclaimer": CALIBRATION_DISCLAIMER,
             "dimensions": scored["dimensions"],
             "question_responses": question_responses,
@@ -122,14 +145,13 @@ class ReviewReportGenerator:
         *,
         paper_id: str,
         pages: list[Any],
-        paid_access: bool = False,
+        paid_access: bool = True,
         review_id: str | None = None,
+        llm_model: str = "heuristic:default",
     ) -> dict[str, Any]:
-        """Apply SaaS page metering to extracted pages and run full review."""
+        """Analyze all extracted pages of the paper without a page cap."""
         total_pages = len(pages)
-        metering = compute_page_metering(total_pages=total_pages, paid_access=paid_access)
-        selected_pages = pages[: metering.analyzed_pages] if metering.analyzed_pages > 0 else pages
-        combined_text = "\n\n".join(p.text for p in selected_pages)
+        combined_text = "\n\n".join(p.text for p in pages)
 
         return self.review_text(
             paper_id=paper_id,
@@ -137,7 +159,8 @@ class ReviewReportGenerator:
             total_pages=total_pages,
             paid_access=paid_access,
             review_id=review_id,
-            pages=selected_pages,
+            pages=pages,
+            llm_model=llm_model,
         )
 
     def review_pdf(
@@ -147,8 +170,9 @@ class ReviewReportGenerator:
         pdf_path: str | Path,
         paid_access: bool = False,
         review_id: str | None = None,
+        llm_model: str = "heuristic:default",
     ) -> dict[str, Any]:
-        """Extract pages from a PDF (respecting SaaS free/paid page limit) and generate a review."""
+        """Extract pages from a PDF and generate a full-paper review."""
         from services.search.pipeline import _pdf_extractor
 
         pages = _pdf_extractor.extract_pages_from_pdf(pdf_path)
@@ -157,6 +181,7 @@ class ReviewReportGenerator:
             pages=pages,
             paid_access=paid_access,
             review_id=review_id,
+            llm_model=llm_model,
         )
 
     def review_document(
@@ -166,8 +191,9 @@ class ReviewReportGenerator:
         file_path: str | Path,
         paid_access: bool = False,
         review_id: str | None = None,
+        llm_model: str = "heuristic:default",
     ) -> dict[str, Any]:
-        """Extract pages from any supported document format and generate a metered review."""
+        """Extract pages from any supported document format and generate a full-paper review."""
         doc_extractor = _load_document_extractor()
         pages = doc_extractor.extract_pages_from_file(file_path)
         return self._review_pages(
@@ -175,6 +201,7 @@ class ReviewReportGenerator:
             pages=pages,
             paid_access=paid_access,
             review_id=review_id,
+            llm_model=llm_model,
         )
 
 

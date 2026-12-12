@@ -11,7 +11,7 @@ from services.review_engine.prompts.rubric_v1 import (
     RUBRIC_VERSION,
 )
 
-FREE_PAGE_ALLOWANCE = 2
+FREE_PAGE_ALLOWANCE: int | None = None
 
 CALIBRATION_DISCLAIMER = (
     "These bands should be calibrated against human-reviewed papers before being used "
@@ -21,7 +21,7 @@ CALIBRATION_DISCLAIMER = (
 
 @dataclass(frozen=True)
 class MeteringResult:
-    """SaaS page-metering breakdown (free first 2 pages, pay-as-you-go beyond)."""
+    """Page-scanning summary (entire paper always analyzed)."""
 
     total_pages: int
     analyzed_pages: int
@@ -30,30 +30,39 @@ class MeteringResult:
     billing_tier: str
 
 
-def compute_page_metering(*, total_pages: int, paid_access: bool = False) -> MeteringResult:
+def compute_page_metering(*, total_pages: int, paid_access: bool = True) -> MeteringResult:
     """
-    Compute how many pages are analyzed under the SaaS freemium policy:
-    - First 2 pages are free.
-    - Remaining pages require pay-as-you-go (`paid_access=True`).
+    Scan the entire paper without a page cap.
+    `paid_access` is retained for API backwards compatibility.
     """
     safe_total = max(0, total_pages)
-    free_used = min(FREE_PAGE_ALLOWANCE, safe_total)
-    remaining = max(0, safe_total - FREE_PAGE_ALLOWANCE)
-
-    if paid_access:
-        analyzed = safe_total
-        tier = "pay_as_you_go" if remaining > 0 else "free"
-    else:
-        analyzed = free_used
-        tier = "free"
-
     return MeteringResult(
         total_pages=safe_total,
-        analyzed_pages=analyzed,
-        free_pages_used=free_used,
-        billable_pages=remaining,
-        billing_tier=tier,
+        analyzed_pages=safe_total,
+        free_pages_used=safe_total,
+        billable_pages=0,
+        billing_tier="full_paper",
     )
+
+
+def suggest_editor_decision(overall_score: float, dimensions: dict[str, Any]) -> str:
+    """
+    Advisory decision for journal/conference editors (accept, minor_revision, major_revision, reject).
+    Editors always make the final decision.
+    """
+    dim_scores = [
+        float(d["score"])
+        for d in dimensions.values()
+        if isinstance(d, dict) and d.get("score") is not None
+    ]
+    min_dim = min(dim_scores) if dim_scores else overall_score
+    if overall_score >= 85.0 and min_dim >= 70.0:
+        return "accept"
+    if overall_score >= 70.0 and min_dim >= 55.0:
+        return "minor_revision"
+    if overall_score >= 50.0:
+        return "major_revision"
+    return "reject"
 
 
 def score_to_band(score: float) -> str:

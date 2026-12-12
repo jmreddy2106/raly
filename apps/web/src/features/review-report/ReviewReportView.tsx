@@ -1,9 +1,22 @@
 import React, { useMemo, useState } from "react";
-import type { DimensionBreakdown, QuestionReviewResponse, ReviewResponse } from "../../types/raly";
+import { getReviewPdfDownloadUrl, submitEditorDecision } from "../../services/api";
+import type {
+  DimensionBreakdown,
+  EditorDecisionType,
+  QuestionReviewResponse,
+  ReviewResponse,
+} from "../../types/raly";
 
 interface ReviewReportViewProps {
   review: ReviewResponse;
 }
+
+const DECISION_LABELS: Record<EditorDecisionType, string> = {
+  accept: "Accept",
+  minor_revision: "Minor Revision",
+  major_revision: "Major Revision",
+  reject: "Reject",
+};
 
 function bandClass(band: string | null | undefined): string {
   switch (band) {
@@ -35,6 +48,38 @@ function formatTimestamp(ts: string): string {
 
 export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) => {
   const [selectedDimension, setSelectedDimension] = useState<string>("all");
+  const [selectedDecision, setSelectedDecision] = useState<EditorDecisionType>(
+    review.editor_decision || review.suggested_decision || "minor_revision"
+  );
+  const [editorNotes, setEditorNotes] = useState<string>(review.editor_notes || "");
+  const [authorEmail, setAuthorEmail] = useState<string>("");
+  const [savedDecision, setSavedDecision] = useState<EditorDecisionType | null>(
+    review.editor_decision || null
+  );
+  const [savingDecision, setSavingDecision] = useState(false);
+  const [decisionMessage, setDecisionMessage] = useState<string | null>(null);
+
+  const handleSaveDecision = async () => {
+    setSavingDecision(true);
+    setDecisionMessage(null);
+    try {
+      const updated = await submitEditorDecision(
+        review.review_id,
+        selectedDecision,
+        editorNotes,
+        authorEmail.trim() || undefined
+      );
+      setSavedDecision(updated.editor_decision || selectedDecision);
+      const emailInfo = updated.email_notification
+        ? ` Email notification ${updated.email_notification.status} (${updated.email_notification.provider}) to ${updated.email_notification.to}.`
+        : "";
+      setDecisionMessage(`Saved final decision: ${DECISION_LABELS[selectedDecision]}.${emailInfo}`);
+    } catch (err) {
+      setDecisionMessage(err instanceof Error ? err.message : "Failed to save decision");
+    } finally {
+      setSavingDecision(false);
+    }
+  };
 
   const dimensionEntries = useMemo(
     () => Object.entries(review.dimensions) as Array<[string, DimensionBreakdown]>,
@@ -93,10 +138,19 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
 
         <section className="card metering-card">
           <div className="metering-header">
-            <span className="eyebrow">SaaS Page Metering</span>
-            <span className={`tier-pill ${review.billing_tier === "pay_as_you_go" ? "paid" : "free"}`}>
-              {review.billing_tier === "pay_as_you_go" ? "Pay-as-you-go" : "Free Tier"}
-            </span>
+            <span className="eyebrow">Full-Paper Scan &amp; Editor Decision</span>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <span className="tier-pill paid">Full Paper ({review.analyzed_pages}/{review.total_pages} pages)</span>
+              <a
+                href={getReviewPdfDownloadUrl(review.review_id)}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-primary"
+                style={{ textDecoration: "none", fontSize: "0.85rem", padding: "0.35rem 0.75rem" }}
+              >
+                Download Report (.pdf)
+              </a>
+            </div>
           </div>
           <div className="metering-grid">
             <div className="metric-box">
@@ -108,17 +162,58 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
               <strong className="metric-num">{review.analyzed_pages}</strong>
             </div>
             <div className="metric-box">
-              <span className="metric-label">Free Pages Used</span>
-              <strong className="metric-num">{review.free_pages_used}</strong>
+              <span className="metric-label">AI Advisory</span>
+              <strong className="metric-num" style={{ fontSize: "0.95rem" }}>
+                {review.suggested_decision ? DECISION_LABELS[review.suggested_decision] : "—"}
+              </strong>
             </div>
             <div className="metric-box">
-              <span className="metric-label">Billable Pages</span>
-              <strong className="metric-num">{review.billable_pages}</strong>
+              <span className="metric-label">Final Decision</span>
+              <strong className="metric-num" style={{ fontSize: "0.95rem" }}>
+                {savedDecision ? DECISION_LABELS[savedDecision] : "Pending"}
+              </strong>
             </div>
           </div>
-          <p className="muted metering-note">
-            First 2 pages are included free. Enable <em>Pay-as-you-go</em> to analyze full manuscripts.
-          </p>
+
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+            {(["accept", "minor_revision", "major_revision", "reject"] as EditorDecisionType[]).map(
+              (opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  className={`nav-tab ${selectedDecision === opt ? "active" : ""}`}
+                  onClick={() => setSelectedDecision(opt)}
+                >
+                  {DECISION_LABELS[opt]}
+                </button>
+              )
+            )}
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+            <input
+              type="email"
+              value={authorEmail}
+              onChange={(e) => setAuthorEmail(e.target.value)}
+              placeholder="Author email (optional, sends decision email)..."
+              style={{ flex: "1 1 200px", padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+            />
+            <input
+              type="text"
+              value={editorNotes}
+              onChange={(e) => setEditorNotes(e.target.value)}
+              placeholder="Optional editor notes for authors..."
+              style={{ flex: "2 1 240px", padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleSaveDecision}
+              disabled={savingDecision}
+            >
+              {savingDecision ? "Saving..." : "Record Decision & Notify"}
+            </button>
+          </div>
+          {decisionMessage && <p className="muted" style={{ marginTop: "0.4rem" }}>{decisionMessage}</p>}
         </section>
       </div>
 

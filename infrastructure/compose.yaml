@@ -11,6 +11,8 @@ services:
       RALY_PDF_DIR: /app/data/pdfs
     volumes:
       - ../data/pdfs:/app/data/pdfs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

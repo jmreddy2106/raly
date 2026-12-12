@@ -93,9 +93,9 @@ def test_analyze_document_multiformat_uploads():
         assert txt_resp.status_code == 200
         txt_data = txt_resp.json()
         assert txt_data["total_pages"] == 3
-        assert txt_data["analyzed_pages"] == 2
-        assert txt_data["free_pages_used"] == 2
-        assert txt_data["billable_pages"] == 1
+        assert txt_data["analyzed_pages"] == 3
+        assert txt_data["free_pages_used"] == 3
+        assert txt_data["billable_pages"] == 0
 
         # 3. Rich Text Format (.rtf)
         rtf_bytes = (
