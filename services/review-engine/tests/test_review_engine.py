@@ -77,6 +77,30 @@ def test_weak_manuscript_and_novelty_prior_work_policy():
     assert any("not proof of plagiarism" in f["evidence"].lower() for f in res_n["findings"])
 
 
+def test_research_paper_gate_accepts_academic_and_rejects_non_research():
+    from services.review_engine.evidence.research_gate import is_research_paper
+
+    ok, signals, _ = is_research_paper(STRONG_MANUSCRIPT)
+    assert ok is True
+    assert "abstract" in signals
+    assert "introduction" in signals
+
+    non_paper = (
+        "Invoice #4421. Date: 2026-12-01. Billed to Acme Corp. "
+        "Items: 2x Laptop Stand ($45), 1x USB-C Cable ($15). Total: $105.00."
+    )
+    ok_bad, bad_signals, reason = is_research_paper(non_paper)
+    assert ok_bad is False
+    assert len(bad_signals) < 2
+    assert "does not appear to be a research paper" in reason
+
+    generator = ReviewReportGenerator()
+    import pytest
+
+    with pytest.raises(ValueError, match="does not appear to be a research paper"):
+        generator.review_text(paper_id="invoice-1", text=non_paper)
+
+
 def test_saas_scoring_engine_normalization_and_metering():
     # Verify D = (sum(s_i) / (5 * n)) * 100
     assert compute_dimension_score([4, 5]) == 90.0
@@ -145,3 +169,30 @@ def test_saas_scoring_engine_normalization_and_metering():
     assert full_metering.free_pages_used == 10
     assert full_metering.billable_pages == 0
     assert full_metering.billing_tier == "full_paper"
+
+
+def test_domain_context_auto_and_manual_profiles():
+    generator = ReviewReportGenerator()
+    ml_report = generator.review_text(
+        paper_id="ml-paper-1",
+        text=STRONG_MANUSCRIPT,
+        total_pages=6,
+        paid_access=True,
+        domain="auto",
+    )
+    ctx = ml_report["domain_context"]
+    assert ctx["domain_id"] == "ai_ml"
+    assert ctx["detection_mode"] == "auto"
+    assert ctx["coverage_percent"] > 0
+    assert any("[AI, Machine Learning & NLP]" in s for s in ml_report["strengths"])
+
+    bio_report = generator.review_text(
+        paper_id="bio-paper-1",
+        text=STRONG_MANUSCRIPT,
+        total_pages=6,
+        paid_access=True,
+        domain="biomedical",
+    )
+    assert bio_report["domain_context"]["domain_id"] == "biomedical"
+    assert bio_report["domain_context"]["detection_mode"] == "manual"
+    assert any("Ethics / IRB" in c["label"] for c in bio_report["domain_context"]["criteria_missing"])

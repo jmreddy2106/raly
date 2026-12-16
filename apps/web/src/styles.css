@@ -1005,3 +1005,107 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* D3 v7 Interactive Author Graph Stage (GenDepTrace-style) */
+#graph-stage {
+  position: relative;
+  height: 620px;
+  width: 100%;
+  overflow: hidden;
+  background-color: #fafbfd;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 22px 22px;
+  border-radius: 0.5rem;
+  border: 1px solid #dee2e6;
+}
+
+#author-d3-graph {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+#author-d3-graph:active {
+  cursor: grabbing;
+}
+
+.graph-link {
+  fill: none;
+  transition: opacity 0.18s ease, stroke-width 0.18s ease;
+}
+
+.graph-node {
+  cursor: pointer;
+  transition: opacity 0.18s ease;
+}
+
+.graph-node.dimmed,
+.graph-link.dimmed {
+  opacity: 0.14;
+}
+
+.graph-node.highlighted .node-shape {
+  filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.45));
+}
+
+.graph-link.highlighted {
+  opacity: 1 !important;
+}
+
+.d3-node-label {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  fill: #1e293b;
+  pointer-events: none;
+  user-select: none;
+}
+
+.d3-node-sublabel {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 9px;
+  fill: #64748b;
+  pointer-events: none;
+  user-select: none;
+}
+
+.d3-tooltip {
+  position: fixed;
+  z-index: 1080;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 0.78rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+  max-width: 290px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+#node-inspector {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 320px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  z-index: 20;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  vertical-align: middle;
+}

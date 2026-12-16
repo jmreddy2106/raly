@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  type AdminCollectorStatus,
   type CollectBatchResponse,
   collectOpenAccessBatch,
+  fetchCollectorStatus,
   ingestByDoi,
   listPapers,
   searchSemantic,
+  startAdminCollector,
+  stopAdminCollector,
 } from "../../services/api";
 import type {
   IngestDOIResponse,
@@ -43,6 +47,8 @@ export const PaperSearchPanel: React.FC = () => {
   // Batch collector bot state
   const [botQuery, setBotQuery] = useState("machine learning");
   const [botTarget, setBotTarget] = useState(10);
+  const [adminCollector, setAdminCollector] = useState<AdminCollectorStatus | null>(null);
+  const [adminActionLoading, setAdminActionLoading] = useState(false);
   const [botLoading, setBotLoading] = useState(false);
   const [botError, setBotError] = useState<string | null>(null);
   const [botResult, setBotResult] = useState<CollectBatchResponse | null>(null);
@@ -127,13 +133,59 @@ export const PaperSearchPanel: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      try {
+        const st = await fetchCollectorStatus();
+        if (active) {
+          setAdminCollector(st);
+          if (st.running) {
+            void loadCorpus(publisher);
+          }
+        }
+      } catch {
+        // ignore polling error
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      if (adminCollector?.running) {
+        void poll();
+      }
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [adminCollector?.running, publisher]);
+
+  const handleToggleAdminCollector = async () => {
+    setAdminActionLoading(true);
+    setBotError(null);
+    try {
+      const st = adminCollector?.running
+        ? await stopAdminCollector()
+        : await startAdminCollector(botQuery, Math.max(50, botTarget));
+      setAdminCollector(st);
+      await loadCorpus(publisher);
+    } catch (err) {
+      setBotError(err instanceof Error ? err.message : "Failed to toggle admin collector.");
+    } finally {
+      setAdminActionLoading(false);
+    }
+  };
+
   return (
     <div className="search-corpus-layout">
       {/* pgvector Semantic Search */}
       <section className="card">
         <div className="section-heading">
           <div>
-            <h2>pgvector Semantic Search</h2>
+            <h2>
+              <i className="bi bi-search text-primary me-2" />
+              pgvector Semantic Search
+            </h2>
             <p className="muted">
               Search indexed manuscript chunks by meaning across open-access publishers.
             </p>
@@ -170,6 +222,7 @@ export const PaperSearchPanel: React.FC = () => {
             <option value={50}>Top 50</option>
           </select>
           <button type="submit" className="btn btn-primary" disabled={searchLoading}>
+            <i className="bi bi-search me-1" />
             {searchLoading ? "Searching..." : "Search Corpus"}
           </button>
         </form>
@@ -323,10 +376,42 @@ export const PaperSearchPanel: React.FC = () => {
       <section className="card">
         <div className="section-heading">
           <div>
-            <h2>Ingested Corpus ({totalPapers})</h2>
-            <p className="muted">Papers registered in the Raly metadata and vector store</p>
+            <h2>
+              <i className="bi bi-database-check text-primary me-2" />
+              Ingested Corpus ({totalPapers})
+            </h2>
+            <p className="muted">
+              Papers registered in the Raly metadata and vector store
+              {adminCollector?.running && (
+                <span className="badge text-bg-warning ms-2">
+                  <i className="bi bi-arrow-repeat me-1" />
+                  Collecting ({adminCollector.query}): {adminCollector.collected_count}/{adminCollector.target_count} · +{adminCollector.new_papers} new
+                  {adminCollector.stop_requested ? " (Stopping...)" : ""}
+                </span>
+              )}
+              {!adminCollector?.running && adminCollector?.finished_at && (
+                <span className="badge text-bg-success ms-2">
+                  <i className="bi bi-check-circle me-1" />
+                  Last run: +{adminCollector.new_papers} new (Total: {adminCollector.corpus_total})
+                </span>
+              )}
+            </p>
           </div>
-          <div className="corpus-actions">
+          <div className="corpus-actions d-flex align-items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              className={`btn btn-sm ${adminCollector?.running ? "btn-danger" : "btn-success"}`}
+              onClick={() => void handleToggleAdminCollector()}
+              disabled={adminActionLoading}
+              title={adminCollector?.running ? "Stop Admin Corpus Collector" : "Start Admin Corpus Collector"}
+            >
+              <i className={`bi ${adminCollector?.running ? "bi-stop-fill" : "bi-play-fill"} me-1`} />
+              {adminCollector?.running
+                ? adminCollector.stop_requested
+                  ? "Stopping..."
+                  : "Stop Collect"
+                : "Admin Collect"}
+            </button>
             <select
               value={publisher}
               onChange={(e) => setPublisher(e.target.value as PublisherFilter)}
@@ -340,10 +425,11 @@ export const PaperSearchPanel: React.FC = () => {
             </select>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-sm"
               onClick={() => void loadCorpus(publisher)}
               disabled={papersLoading}
             >
+              <i className="bi bi-arrow-clockwise me-1" />
               {papersLoading ? "Refreshing..." : "Refresh"}
             </button>
           </div>

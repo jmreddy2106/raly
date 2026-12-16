@@ -1,4 +1,6 @@
 import type {
+  AuthorGraphResponse,
+  DomainProfileOption,
   EditorDecisionType,
   IngestDOIResponse,
   LocalLLMOption,
@@ -8,9 +10,23 @@ import type {
   SemanticSearchResponse,
 } from "../types/raly";
 
-const API_BASE_URL =
+export const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") ||
   "http://localhost:8000";
+
+export function resolveSimilarityMatchUrl(paperId: string, url?: string | null): string {
+  if (url) {
+    return url.startsWith("/") ? `${API_BASE_URL}${url}` : url;
+  }
+  const lower = paperId.toLowerCase();
+  if (lower.startsWith("doi:")) {
+    return `https://doi.org/${paperId.slice(4)}`;
+  }
+  if (lower.startsWith("arxiv:")) {
+    return `https://arxiv.org/abs/${paperId.slice(6)}`;
+  }
+  return `${API_BASE_URL}/api/v1/papers/${encodeURIComponent(paperId)}`;
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, init);
@@ -42,12 +58,17 @@ export async function fetchLocalLlmModels(): Promise<{ models: LocalLLMOption[] 
   return requestJson<{ models: LocalLLMOption[] }>("/api/v1/reviews/llm-models");
 }
 
+export async function fetchReviewDomains(): Promise<{ domains: DomainProfileOption[] }> {
+  return requestJson<{ domains: DomainProfileOption[] }>("/api/v1/reviews/domains");
+}
+
 export async function uploadDocumentForReview(
   file: File,
   paperId: string,
   paidAccess: boolean,
   checkSimilarity: boolean,
-  llmModel: string = "heuristic:default"
+  llmModel: string = "heuristic:default",
+  domain: string = "auto"
 ): Promise<ReviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -55,6 +76,7 @@ export async function uploadDocumentForReview(
   formData.append("paid_access", String(paidAccess));
   formData.append("check_similarity", String(checkSimilarity));
   formData.append("llm_model", llmModel);
+  formData.append("domain", domain);
 
   return requestJson<ReviewResponse>("/api/v1/reviews/analyze-document", {
     method: "POST",
@@ -68,7 +90,8 @@ export async function analyzeTextForReview(
   totalPages: number,
   paidAccess: boolean,
   checkSimilarity: boolean,
-  llmModel: string = "heuristic:default"
+  llmModel: string = "heuristic:default",
+  domain: string = "auto"
 ): Promise<ReviewResponse> {
   return requestJson<ReviewResponse>("/api/v1/reviews/analyze-text", {
     method: "POST",
@@ -80,6 +103,7 @@ export async function analyzeTextForReview(
       paid_access: paidAccess,
       check_similarity: checkSimilarity,
       llm_model: llmModel,
+      domain,
     }),
   });
 }
@@ -131,6 +155,18 @@ export async function listPapers(publisher?: string): Promise<PaperListResponse>
   return requestJson<PaperListResponse>(`/api/v1/papers${qs ? `?${qs}` : ""}`);
 }
 
+export async function fetchAuthorGraph(
+  query: string,
+  depth: 1 | 2 = 1
+): Promise<AuthorGraphResponse> {
+  const qs = new URLSearchParams({
+    q: query.trim(),
+    depth: String(depth),
+    max_nodes: "45",
+  });
+  return requestJson<AuthorGraphResponse>(`/api/v1/authors/graph?${qs.toString()}`);
+}
+
 export async function ingestByDoi(
   doi: string,
   downloadPdf = true,
@@ -174,5 +210,48 @@ export async function collectOpenAccessBatch(
       download_pdfs: downloadPdfs,
       vectorize,
     }),
+  });
+}
+
+export interface AdminCollectorStatus {
+  running: boolean;
+  stop_requested: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  query: string;
+  target_count: number;
+  collected_count: number;
+  new_papers: number;
+  corpus_total: number;
+  downloaded_count: number;
+  failed_count: number;
+  last_error: string | null;
+}
+
+export async function fetchCollectorStatus(): Promise<AdminCollectorStatus> {
+  return requestJson<AdminCollectorStatus>("/api/v1/papers/collect/status");
+}
+
+export async function startAdminCollector(
+  query: string,
+  targetCount = 25,
+  publishers: string[] = ["arxiv", "mdpi", "springer", "acm", "ieee"]
+): Promise<AdminCollectorStatus> {
+  return requestJson<AdminCollectorStatus>("/api/v1/papers/collect/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query: query.trim() || "machine learning",
+      target_count: targetCount,
+      publishers,
+      download_pdfs: true,
+      vectorize: true,
+    }),
+  });
+}
+
+export async function stopAdminCollector(): Promise<AdminCollectorStatus> {
+  return requestJson<AdminCollectorStatus>("/api/v1/papers/collect/stop", {
+    method: "POST",
   });
 }

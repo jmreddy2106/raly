@@ -29,6 +29,8 @@ def _setup_test_client() -> TestClient:
                 "paper_id": "doi:10.3390/s23010001",
                 "doi": "10.3390/s23010001",
                 "title": "Open Access Sensors Study",
+                "authors": ["Ashish Vaswani", "Noam Shazeer", "Niki Parmar"],
+                "publication_year": 2024,
                 "publisher": "mdpi",
                 "is_open_access": True,
                 "oa_status": "gold",
@@ -80,6 +82,21 @@ def test_papers_list_get_and_semantic_search():
 
         not_found = client.get("/api/v1/papers/doi:10.9999/missing")
         assert not_found.status_code == 404
+
+        graph_resp = client.get("/api/v1/authors/graph", params={"q": "Vaswani", "depth": 1})
+        assert graph_resp.status_code == 200
+        graph = graph_resp.json()
+        assert "Ashish Vaswani" in graph["matched_authors"]
+        assert graph["stats"]["total_nodes"] == 3
+        assert graph["stats"]["total_edges"] == 3
+
+        status_resp = client.get("/api/v1/papers/collect/status")
+        assert status_resp.status_code == 200
+        assert status_resp.json()["running"] is False
+
+        stop_resp = client.post("/api/v1/papers/collect/stop")
+        assert stop_resp.status_code == 200
+        assert stop_resp.json()["running"] is False
 
         search_resp = client.post(
             "/api/v1/search/semantic",

@@ -1,7 +1,9 @@
 import { Platform } from 'react-native';
 
 import {
+  DomainProfileOption,
   IngestDOIResponse,
+  LocalLLMOption,
   ReviewResponse,
   ReviewTextRequest,
   RubricResponse,
@@ -107,16 +109,38 @@ export async function fetchRubric(): Promise<RubricResponse> {
   return requestJson<RubricResponse>('/api/v1/reviews/rubric');
 }
 
+export async function fetchLocalLlmModels(): Promise<{
+  models: LocalLLMOption[];
+}> {
+  return requestJson<{ models: LocalLLMOption[] }>(
+    '/api/v1/reviews/llm-models',
+  );
+}
+
+export async function fetchReviewDomains(): Promise<{
+  domains: DomainProfileOption[];
+}> {
+  return requestJson<{ domains: DomainProfileOption[] }>(
+    '/api/v1/reviews/domains',
+  );
+}
+
+export function getReviewPdfDownloadUrl(reviewId: string): string {
+  return `${configuredBaseUrl}/api/v1/reviews/${encodeURIComponent(reviewId)}/report.pdf`;
+}
+
 /**
- * Upload a manuscript document for quality review and SaaS metering.
+ * Upload a manuscript document for full-paper quality review on the server.
  */
 export async function uploadDocumentForReview(
   fileUri: string,
   fileName: string,
   mimeType: string,
   paperId = 'uploaded-paper',
-  paidAccess = false,
+  paidAccess = true,
   checkSimilarity = true,
+  llmModel = 'heuristic:default',
+  domain = 'auto',
 ): Promise<ReviewResponse> {
   const formData = new FormData();
 
@@ -126,11 +150,13 @@ export async function uploadDocumentForReview(
     type: mimeType || 'application/pdf',
   } as unknown as Blob);
 
-  formData.append('paper_id', paperId.trim() || 'uploaded-paper');
+  formData.append('paper_id', (paperId.trim() || 'uploaded-paper').slice(0, 30));
   formData.append('paid_access', String(paidAccess));
   formData.append('check_similarity', String(checkSimilarity));
+  formData.append('llm_model', llmModel);
+  formData.append('domain', domain);
 
-  return requestJson<ReviewResponse>('/api/v1/reviews/analyze-pdf', {
+  return requestJson<ReviewResponse>('/api/v1/reviews/analyze-document', {
     method: 'POST',
     body: formData,
     headers: {
@@ -152,11 +178,12 @@ export async function analyzeTextForReview(
       Accept: 'application/json',
     },
     body: JSON.stringify({
-      paper_id: payload.paper_id.trim() || 'text-draft',
+      paper_id: (payload.paper_id.trim() || 'text-draft').slice(0, 30),
       text: payload.text,
       total_pages: payload.total_pages ?? 1,
-      paid_access: payload.paid_access ?? false,
+      paid_access: payload.paid_access ?? true,
       check_similarity: payload.check_similarity ?? true,
+      llm_model: payload.llm_model ?? 'heuristic:default',
     }),
   });
 }
