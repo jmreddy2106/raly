@@ -71,6 +71,35 @@ export interface SimilarityMatch {
  * Complete paper quality review response.
  * Mirrors `ReviewResponse` in `apps/api/app/schemas/review.py`.
  */
+export interface LocalLLMOption {
+  id: string;
+  provider: string;
+  model: string;
+  label: string;
+}
+
+export interface DomainProfileOption {
+  id: string;
+  label: string;
+  description: string;
+  criteria: string[];
+}
+
+export interface DomainContext {
+  domain_id: string;
+  domain_label: string;
+  detection_mode: string;
+  confidence: number;
+  coverage_percent: number;
+  matched_keywords: string[];
+  manuscript_stats: {
+    word_count: number;
+    sentence_count: number;
+    citation_markers: number;
+    quantitative_values: number;
+  };
+}
+
 export interface ReviewResponse {
   review_id: string;
   paper_id: string;
@@ -78,7 +107,11 @@ export interface ReviewResponse {
   rubric_version: string;
   overall_score: number | null;
   grade: DescriptiveBandLabel | null;
+  suggested_decision?: string | null;
+  editor_decision?: string | null;
+  editor_notes?: string | null;
   calibration_disclaimer: string;
+  domain_context?: DomainContext | null;
   dimensions: Record<string, DimensionBreakdown>;
   question_responses: QuestionReviewResponse[];
   findings: ReviewFinding[];
@@ -99,6 +132,8 @@ export interface ReviewTextRequest {
   total_pages?: number;
   paid_access?: boolean;
   check_similarity?: boolean;
+  llm_model?: string;
+  domain?: string;
 }
 
 export interface DescriptiveBand {

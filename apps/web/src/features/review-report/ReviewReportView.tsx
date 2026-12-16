@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { getReviewPdfDownloadUrl, submitEditorDecision } from "../../services/api";
+import {
+  getReviewPdfDownloadUrl,
+  resolveSimilarityMatchUrl,
+  submitEditorDecision,
+} from "../../services/api";
 import type {
   DimensionBreakdown,
   EditorDecisionType,
@@ -58,6 +62,64 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
   );
   const [savingDecision, setSavingDecision] = useState(false);
   const [decisionMessage, setDecisionMessage] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  const handleDownloadJson = () => {
+    const blob = new Blob([JSON.stringify(review, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${review.paper_id}-${review.review_id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadMarkdown = () => {
+    const lines = [
+      `# Raly Review Report: ${review.paper_id}`,
+      `- **Review ID**: ${review.review_id}`,
+      `- **Overall Score**: ${formatScore(review.overall_score)} / 100 (${review.grade || "Unscored"})`,
+      review.domain_context
+        ? `- **Domain**: ${review.domain_context.domain_label} (${review.domain_context.detection_mode}, ${review.domain_context.coverage_percent}% criteria coverage)`
+        : "",
+      `- **Suggested Decision**: ${review.suggested_decision || "N/A"}`,
+      "",
+      "## Strengths",
+      ...review.strengths.map((s) => `- ${s}`),
+      "",
+      "## Weaknesses",
+      ...review.weaknesses.map((w) => `- ${w}`),
+      "",
+      "## Recommendations",
+      ...review.recommendations.map((r) => `- ${r}`),
+    ].filter(Boolean);
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${review.paper_id}-${review.review_id}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopySummary = async () => {
+    const text = [
+      `Paper: ${review.paper_id} | Score: ${formatScore(review.overall_score)}/100 (${review.grade || "Unscored"})`,
+      review.domain_context ? `Domain: ${review.domain_context.domain_label} (${review.domain_context.coverage_percent}% coverage)` : "",
+      `Strengths:\n${review.strengths.map((s) => `- ${s}`).join("\n")}`,
+      `Weaknesses:\n${review.weaknesses.map((w) => `- ${w}`).join("\n")}`,
+      `Recommendations:\n${review.recommendations.map((r) => `- ${r}`).join("\n")}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
 
   const handleSaveDecision = async () => {
     setSavingDecision(true);
@@ -139,17 +201,42 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
         <section className="card metering-card">
           <div className="metering-header">
             <span className="eyebrow">Full-Paper Scan &amp; Editor Decision</span>
-            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
               <span className="tier-pill paid">Full Paper ({review.analyzed_pages}/{review.total_pages} pages)</span>
               <a
                 href={getReviewPdfDownloadUrl(review.review_id)}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-primary"
-                style={{ textDecoration: "none", fontSize: "0.85rem", padding: "0.35rem 0.75rem" }}
+                className="btn btn-primary btn-sm"
+                style={{ textDecoration: "none" }}
               >
-                Download Report (.pdf)
+                <i className="bi bi-file-earmark-pdf me-1" />
+                Download .pdf
               </a>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                onClick={handleDownloadMarkdown}
+              >
+                <i className="bi bi-filetype-md me-1" />
+                Export .md
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                onClick={handleDownloadJson}
+              >
+                <i className="bi bi-filetype-json me-1" />
+                Export .json
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                onClick={() => void handleCopySummary()}
+              >
+                <i className={`bi ${copiedSummary ? "bi-check2" : "bi-clipboard"} me-1`} />
+                {copiedSummary ? "Copied!" : "Copy Summary"}
+              </button>
             </div>
           </div>
           <div className="metering-grid">
@@ -217,10 +304,84 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
         </section>
       </div>
 
+      {/* Domain Context & Manuscript Profile */}
+      {review.domain_context && (
+        <section className="card">
+          <div className="section-heading">
+            <div>
+              <h3>
+            <i className="bi bi-compass text-primary me-2" />
+            Domain Context: {review.domain_context.domain_label}
+          </h3>
+              <span className="muted small">
+                Mode: {review.domain_context.detection_mode} · Confidence:{" "}
+                {Math.round(review.domain_context.confidence * 100)}% · Domain Criteria Coverage:{" "}
+                {review.domain_context.coverage_percent}%
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              <span className="band-badge band-good">
+                {review.domain_context.manuscript_stats.word_count} words
+              </span>
+              <span className="band-badge band-neutral">
+                {review.domain_context.manuscript_stats.citation_markers} citations
+              </span>
+              <span className="band-badge band-neutral">
+                {review.domain_context.manuscript_stats.quantitative_values} quant metrics
+              </span>
+            </div>
+          </div>
+
+          {review.domain_context.matched_keywords.length > 0 && (
+            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+              {review.domain_context.matched_keywords.map((kw) => (
+                <span key={kw} className="band-badge small band-neutral">
+                  {kw}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="dimensions-grid" style={{ marginTop: "0.75rem" }}>
+            <div className="dimension-card">
+              <strong>Domain Criteria Met ({review.domain_context.criteria_met.length})</strong>
+              <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem" }}>
+                {review.domain_context.criteria_met.length === 0 ? (
+                  <li className="muted small">No domain-specific criteria detected yet.</li>
+                ) : (
+                  review.domain_context.criteria_met.map((c) => (
+                    <li key={c.id} className="small" style={{ marginBottom: "0.25rem" }}>
+                      <strong>{c.label}</strong> (<code>{c.matched_term}</code>)
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+            <div className="dimension-card">
+              <strong>Domain Gaps ({review.domain_context.criteria_missing.length})</strong>
+              <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem" }}>
+                {review.domain_context.criteria_missing.length === 0 ? (
+                  <li className="muted small">All domain criteria satisfied.</li>
+                ) : (
+                  review.domain_context.criteria_missing.map((c) => (
+                    <li key={c.id} className="small" style={{ marginBottom: "0.25rem" }}>
+                      <strong>{c.label}</strong> ({c.severity}) — {c.recommendation}
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 6 Dimension Scores */}
       <section className="card">
         <div className="section-heading">
-          <h3>Dimension Breakdown ({dimensionEntries.length} Dimensions)</h3>
+          <h3>
+            <i className="bi bi-bar-chart-line text-primary me-2" />
+            Dimension Breakdown ({dimensionEntries.length} Dimensions)
+          </h3>
           <span className="muted">Weighted contribution to overall 0–100 score</span>
         </div>
         <div className="dimensions-grid">
@@ -260,7 +421,10 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
       {/* Strengths, Weaknesses, Recommendations */}
       <div className="swr-grid">
         <section className="card">
-          <h3>Strengths</h3>
+          <h3>
+            <i className="bi bi-check-circle-fill text-success me-2" />
+            Strengths
+          </h3>
           {review.strengths.length > 0 ? (
             <ul className="bullet-list positive">
               {review.strengths.map((item, idx) => (
@@ -273,7 +437,10 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
         </section>
 
         <section className="card">
-          <h3>Weaknesses</h3>
+          <h3>
+            <i className="bi bi-exclamation-circle-fill text-danger me-2" />
+            Weaknesses
+          </h3>
           {review.weaknesses.length > 0 ? (
             <ul className="bullet-list negative">
               {review.weaknesses.map((item, idx) => (
@@ -389,7 +556,10 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
       {/* Corpus Similarity Matches */}
       <section className="card">
         <div className="section-heading">
-          <h3>Corpus Similarity Matches ({review.similarity_matches.length})</h3>
+          <h3>
+            <i className="bi bi-intersect text-primary me-2" />
+            Corpus Similarity Matches ({review.similarity_matches.length})
+          </h3>
           <span className="similarity-disclaimer">
             Note: Semantic/textual similarity is not proof of plagiarism.
           </span>
@@ -412,17 +582,34 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
                 </tr>
               </thead>
               <tbody>
-                {review.similarity_matches.map((match, idx) => (
-                  <tr key={`${match.chunk_id}-${idx}`}>
-                    <td><code>{match.paper_id}</code></td>
-                    <td><code>{match.chunk_id}</code></td>
-                    <td><strong>{(match.score * 100).toFixed(1)}%</strong> ({match.score.toFixed(4)})</td>
-                    <td>{match.page_number ?? "—"}</td>
-                    <td className="muted">
-                      {match.note || "Semantic/textual similarity; not proof of plagiarism."}
-                    </td>
-                  </tr>
-                ))}
+                {review.similarity_matches.map((match, idx) => {
+                  const matchUrl = resolveSimilarityMatchUrl(match.paper_id, match.url);
+                  return (
+                    <tr key={`${match.chunk_id}-${idx}`}>
+                      <td>
+                        <a
+                          href={matchUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ fontWeight: 600, color: "#2563eb", textDecoration: "underline" }}
+                        >
+                          <code>{match.paper_id}</code> ↗
+                        </a>
+                        {match.title && (
+                          <div className="muted small" style={{ marginTop: "0.2rem" }}>
+                            {match.title}
+                          </div>
+                        )}
+                      </td>
+                      <td><code>{match.chunk_id}</code></td>
+                      <td><strong>{(match.score * 100).toFixed(1)}%</strong> ({match.score.toFixed(4)})</td>
+                      <td>{match.page_number ?? "—"}</td>
+                      <td className="muted">
+                        {match.note || "Semantic/textual similarity; not proof of plagiarism."}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

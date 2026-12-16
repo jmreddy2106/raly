@@ -12,8 +12,6 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
-import { RubricScreen } from './src/screens/RubricScreen';
-import { SearchScreen } from './src/screens/SearchScreen';
 import { UploadReviewScreen } from './src/screens/UploadReviewScreen';
 import {
   ANDROID_EMULATOR_API_URL,
@@ -24,47 +22,10 @@ import {
 } from './src/services/api';
 import { COLORS } from './src/theme';
 
-type TabKey = 'review' | 'search' | 'rubric';
-
-interface TabConfig {
-  key: TabKey;
-  label: string;
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  activeIcon: keyof typeof Ionicons.glyphMap;
-}
-
-const TABS: TabConfig[] = [
-  {
-    key: 'review',
-    label: 'Upload & Review',
-    title: 'Paper Quality Review',
-    icon: 'document-text-outline',
-    activeIcon: 'document-text',
-  },
-  {
-    key: 'search',
-    label: 'Search',
-    title: 'Semantic Search & DOI',
-    icon: 'search-outline',
-    activeIcon: 'search',
-  },
-  {
-    key: 'rubric',
-    label: 'Rubric',
-    title: 'Scoring Rubric',
-    icon: 'list-outline',
-    activeIcon: 'list',
-  },
-];
-
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('review');
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(getApiBaseUrl());
   const [lanIpInput, setLanIpInput] = useState('');
-
-  const currentTab = TABS.find((t) => t.key === activeTab) || TABS[0];
 
   const handleSaveApiUrl = () => {
     const updated = setApiBaseUrl(apiUrlInput);
@@ -83,20 +44,16 @@ export default function App() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          onPress={() => setActiveTab('review')}
-          accessibilityLabel="Go to Raly Home"
-        >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Image
             source={require('./assets/icon.png')}
             style={{ width: 34, height: 34, borderRadius: 8 }}
           />
           <View>
             <Text style={styles.brandTitle}>Raly</Text>
-            <Text style={styles.headerSubtitle}>{currentTab.title}</Text>
+            <Text style={styles.headerSubtitle}>Upload &amp; Paper Quality Review</Text>
           </View>
-        </TouchableOpacity>
+        </View>
         <TouchableOpacity
           style={styles.settingsBtn}
           onPress={() => {
@@ -113,37 +70,9 @@ export default function App() {
         </TouchableOpacity>
       </View>
 
-      {/* Active Screen */}
+      {/* Active Screen (Mobile focuses on Upload & Review; Search/Collector/Rubric run on Server & Web) */}
       <View style={styles.screenWrap}>
-        {activeTab === 'review' && <UploadReviewScreen />}
-        {activeTab === 'search' && <SearchScreen />}
-        {activeTab === 'rubric' && <RubricScreen />}
-      </View>
-
-      {/* Bottom Tab Bar */}
-      <View style={styles.tabBar}>
-        {TABS.map((tab) => {
-          const isActive = tab.key === activeTab;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={styles.tabItem}
-              onPress={() => setActiveTab(tab.key)}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name={isActive ? tab.activeIcon : tab.icon}
-                size={22}
-                color={isActive ? COLORS.primary : COLORS.textMuted}
-              />
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        <UploadReviewScreen />
       </View>
 
       {/* API Base URL Settings Modal */}

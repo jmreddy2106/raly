@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   analyzeTextForReview,
   fetchLocalLlmModels,
+  fetchReviewDomains,
   uploadDocumentForReview,
 } from "../../services/api";
-import type { LocalLLMOption, ReviewResponse } from "../../types/raly";
+import type { DomainProfileOption, LocalLLMOption, ReviewResponse } from "../../types/raly";
 
 interface PaperUploadPanelProps {
   onReviewStart?: () => void;
@@ -22,12 +23,15 @@ function getExtension(filename: string): string {
 }
 
 function sanitizePaperId(filename: string): string {
-  return filename
-    .replace(/\.[^/.]+$/, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "uploaded-paper";
+  return (
+    filename
+      .replace(/\.[^/.]+$/, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30) || "uploaded-paper"
+  );
 }
 
 function formatBytes(bytes: number): string {
@@ -53,10 +57,19 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
       id: "heuristic:default",
       provider: "heuristic",
       model: "default",
-      label: "Offline Heuristic (No LLM)",
+      label: "Fast Enterprise Heuristic (Domain-Aware, Instant)",
     },
   ]);
-  const [selectedLlm, setSelectedLlm] = useState("");
+  const [selectedLlm, setSelectedLlm] = useState("heuristic:default");
+  const [domains, setDomains] = useState<DomainProfileOption[]>([
+    {
+      id: "auto",
+      label: "Auto-Detect Domain",
+      description: "Automatically infer the research field from manuscript terminology.",
+      criteria: [],
+    },
+  ]);
+  const [selectedDomain, setSelectedDomain] = useState("auto");
   const [loadingModels, setLoadingModels] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +79,15 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
   const loadModels = async () => {
     setLoadingModels(true);
     try {
-      const data = await fetchLocalLlmModels();
-      if (data.models.length > 0) {
-        setLlmModels(data.models);
+      const [modelsData, domainsData] = await Promise.all([
+        fetchLocalLlmModels(),
+        fetchReviewDomains().catch(() => ({ domains: [] })),
+      ]);
+      if (modelsData.models.length > 0) {
+        setLlmModels(modelsData.models);
+      }
+      if (domainsData.domains.length > 0) {
+        setDomains(domainsData.domains);
       }
     } catch {
       // Keep default heuristic option if API unreachable
@@ -123,7 +142,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
             estimatedPages,
             paidAccess,
             checkSimilarity,
-            selectedLlm
+            selectedLlm,
+            selectedDomain
           );
           onReviewComplete(review);
         } else {
@@ -132,7 +152,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
             paperId,
             paidAccess,
             checkSimilarity,
-            selectedLlm
+            selectedLlm,
+            selectedDomain
           );
           onReviewComplete(review);
         }
@@ -156,7 +177,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
         totalPages,
         paidAccess,
         checkSimilarity,
-        selectedLlm
+        selectedLlm,
+        selectedDomain
       );
       onReviewComplete(review);
     } catch (err) {
@@ -170,7 +192,10 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
     <section className="card upload-panel">
       <div className="panel-header">
         <div>
-          <h2>Submit Manuscript for Quality Review</h2>
+          <h2>
+            <i className="bi bi-file-earmark-medical text-primary me-2" />
+            Submit Manuscript for Quality Review
+          </h2>
           <p className="muted">
             Evaluate manuscripts across 6 weighted dimensions and a 1–5 evidence-backed questionnaire.
           </p>
@@ -186,7 +211,7 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
               setError(null);
             }}
           >
-            Upload Document
+            <i className="bi bi-cloud-arrow-up me-1" /> Upload Document
           </button>
           <button
             type="button"
@@ -198,7 +223,7 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
               setError(null);
             }}
           >
-            Paste Manuscript Text
+            <i className="bi bi-card-text me-1" /> Paste Manuscript Text
           </button>
         </div>
       </div>
@@ -274,17 +299,36 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
 
         <div className="form-controls-grid">
           <label className="field">
-            <span>Paper Identifier</span>
+            <span>Paper Identifier ({paperId.length}/30 chars)</span>
             <input
               type="text"
               value={paperId}
-              onChange={(e) => setPaperId(e.target.value)}
+              maxLength={30}
+              onChange={(e) => setPaperId(e.target.value.slice(0, 30))}
               placeholder="e.g. arxiv-2501-01234"
             />
           </label>
 
           <label className="field">
-            <span>Local LLM (Required for Strengths, Weaknesses &amp; Recommendations)</span>
+            <span>Research Domain / Field Context</span>
+            <select
+              value={selectedDomain}
+              onChange={(e) => setSelectedDomain(e.target.value)}
+              style={{ width: "100%", padding: "0.55rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+            >
+              {domains.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <span className="muted" style={{ fontSize: "0.8rem" }}>
+              {domains.find((d) => d.id === selectedDomain)?.description}
+            </span>
+          </label>
+
+          <label className="field">
+            <span>Review Engine (Fast Domain Heuristics or Optional Local LLM)</span>
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <select
                 required
@@ -295,9 +339,6 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
                 }}
                 style={{ flex: 1, padding: "0.55rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
               >
-                <option value="" disabled>
-                  -- Select a Local LLM (Required) --
-                </option>
                 {llmModels.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
@@ -310,7 +351,14 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
                 onClick={() => void loadModels()}
                 disabled={loadingModels}
               >
-                {loadingModels ? "..." : "Refresh"}
+            {loadingModels ? (
+                  <i className="bi bi-arrow-repeat" />
+                ) : (
+                  <>
+                    <i className="bi bi-arrow-clockwise me-1" />
+                    Refresh
+                  </>
+                )}
               </button>
             </div>
             {llmModels.length <= 1 && (
@@ -351,7 +399,10 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
                 Analyzing Manuscript...
               </>
             ) : (
-              "Run Quality Review"
+              <>
+                <i className="bi bi-stars me-1" />
+                Run Quality Review
+              </>
             )}
           </button>
         </div>

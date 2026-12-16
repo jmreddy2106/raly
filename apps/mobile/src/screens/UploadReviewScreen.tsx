@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -14,14 +14,48 @@ import { Ionicons } from '@expo/vector-icons';
 
 import {
   analyzeTextForReview,
+  fetchLocalLlmModels,
+  fetchReviewDomains,
+  getReviewPdfDownloadUrl,
   uploadDocumentForReview,
 } from '../services/api';
 import {
   DimensionBreakdown,
+  DomainProfileOption,
+  LocalLLMOption,
   QuestionReviewResponse,
   ReviewResponse,
 } from '../types/raly';
 import { COLORS, getBandStyle } from '../theme';
+
+const MAX_PAPER_ID_LEN = 30;
+
+function sanitizePaperId(raw: string): string {
+  return raw
+    .replace(/\.[^/.]+$/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, MAX_PAPER_ID_LEN) || 'uploaded-paper';
+}
+
+const RESEARCH_SECTION_CHECKS: RegExp[] = [
+  /\babstract\b/i,
+  /\bintroduction\b/i,
+  /\b(related work|literature review|background)\b/i,
+  /\b(methodology|methods|proposed method|approach|architecture)\b/i,
+  /\b(results|experiments|evaluation|experimental setup)\b/i,
+  /\b(conclusion|conclusions|future work)\b/i,
+  /\b(references|bibliography)\b/i,
+];
+
+function isResearchPaperText(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return false;
+  const matched = RESEARCH_SECTION_CHECKS.filter((re) => re.test(cleaned));
+  return matched.length >= 2;
+}
 
 const ACCEPTED_EXTENSIONS = [
   '.pdf',
@@ -69,6 +103,49 @@ export function UploadReviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ReviewResponse | null>(null);
   const [showAllQuestions, setShowAllQuestions] = useState(true);
+  const [llmModels, setLlmModels] = useState<LocalLLMOption[]>([
+    {
+      id: 'heuristic:default',
+      provider: 'heuristic',
+      model: 'default',
+      label: 'Fast Domain Heuristic (Instant)',
+    },
+  ]);
+  const [selectedLlm, setSelectedLlm] = useState<string>('heuristic:default');
+  const [domains, setDomains] = useState<DomainProfileOption[]>([
+    {
+      id: 'auto',
+      label: 'Auto-Detect',
+      description: 'Infer research field automatically',
+      criteria: [],
+    },
+  ]);
+  const [selectedDomain, setSelectedDomain] = useState<string>('auto');
+  const [loadingModels, setLoadingModels] = useState(false);
+
+  const loadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const [res, domainRes] = await Promise.all([
+        fetchLocalLlmModels(),
+        fetchReviewDomains().catch(() => ({ domains: [] })),
+      ]);
+      if (res.models.length > 0) {
+        setLlmModels(res.models);
+      }
+      if (domainRes.domains.length > 0) {
+        setDomains(domainRes.domains);
+      }
+    } catch {
+      // Keep default heuristic option if server unreachable
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadModels();
+  }, []);
 
   const handlePickDocument = async () => {
     setError(null);
@@ -101,6 +178,8 @@ export function UploadReviewScreen() {
         mimeType: asset.mimeType || 'application/pdf',
         size: asset.size,
       });
+      setPaperId(sanitizePaperId(asset.name || 'uploaded-paper'));
+      setReport(null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to open document picker.',
@@ -110,6 +189,11 @@ export function UploadReviewScreen() {
 
   const handleRunReview = async () => {
     setError(null);
+    if (!selectedLlm) {
+      setError('Please select a Server LLM model before running the review.');
+      return;
+    }
+    setReport(null);
     setLoading(true);
     try {
       let response: ReviewResponse;
@@ -123,8 +207,11 @@ export function UploadReviewScreen() {
           pickedFile.uri,
           pickedFile.name,
           pickedFile.mimeType,
-          paperId,
+          paperId.slice(0, MAX_PAPER_ID_LEN),
           paidAccess,
+          true,
+          selectedLlm,
+          selectedDomain,
         );
       } else {
         if (!manuscriptText.trim()) {
@@ -132,19 +219,27 @@ export function UploadReviewScreen() {
           setLoading(false);
           return;
         }
+        if (!isResearchPaperText(manuscriptText)) {
+          setError(
+            'Review Error: Uploaded document does not appear to be a research paper (missing academic sections such as Abstract, Introduction, Methodology, Results, or References).',
+          );
+          setLoading(false);
+          return;
+        }
         const parsedPages = Math.max(1, parseInt(totalPagesInput, 10) || 1);
         response = await analyzeTextForReview({
-          paper_id: paperId || 'text-draft',
+          paper_id: (paperId || 'text-draft').slice(0, MAX_PAPER_ID_LEN),
           text: manuscriptText,
           total_pages: parsedPages,
           paid_access: paidAccess,
+          llm_model: selectedLlm,
+          domain: selectedDomain,
         });
       }
       setReport(response);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Review request failed.',
-      );
+      const msg = err instanceof Error ? err.message : 'Review request failed.';
+      setError(msg.startsWith('Review Error:') ? msg : `Review Error: ${msg}`);
     } finally {
       setLoading(false);
     }
@@ -207,15 +302,78 @@ export function UploadReviewScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.label}>Paper ID</Text>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Paper Identifier</Text>
+          <Text style={styles.charCount}>
+            {paperId.length}/{MAX_PAPER_ID_LEN} chars
+          </Text>
+        </View>
         <TextInput
           style={styles.input}
           value={paperId}
-          onChangeText={setPaperId}
-          placeholder="e.g. uploaded-paper or arxiv:2401.00001"
+          onChangeText={(val) => setPaperId(val.slice(0, MAX_PAPER_ID_LEN))}
+          maxLength={MAX_PAPER_ID_LEN}
+          placeholder="e.g. uploaded-paper (max 30 chars)"
           placeholderTextColor={COLORS.textMuted}
           autoCapitalize="none"
         />
+
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Research Domain</Text>
+        </View>
+        <View style={styles.llmRow}>
+          {domains.map((dom) => {
+            const active = selectedDomain === dom.id;
+            return (
+              <TouchableOpacity
+                key={dom.id}
+                style={[styles.llmChip, active && styles.llmChipActive]}
+                onPress={() => setSelectedDomain(dom.id)}
+              >
+                <Text
+                  style={[
+                    styles.llmChipText,
+                    active && styles.llmChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {dom.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Review Engine (Server)</Text>
+          <TouchableOpacity onPress={loadModels} disabled={loadingModels}>
+            <Text style={styles.refreshLink}>
+              {loadingModels ? 'Loading...' : 'Refresh'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.llmRow}>
+          {llmModels.map((opt) => {
+            const active = selectedLlm === opt.id;
+            return (
+              <TouchableOpacity
+                key={opt.id}
+                style={[styles.llmChip, active && styles.llmChipActive]}
+                onPress={() => setSelectedLlm(opt.id)}
+              >
+                <Text
+                  style={[
+                    styles.llmChipText,
+                    active && styles.llmChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {mode === 'document' ? (
           <View style={styles.pickerBox}>
@@ -353,22 +511,52 @@ export function UploadReviewScreen() {
             </Text>
           </View>
 
-          {/* SaaS Metering Summary */}
+          {/* Domain Context */}
+          {report.domain_context && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>
+                Domain: {report.domain_context.domain_label}
+              </Text>
+              <Text style={styles.metaLine}>
+                Mode: {report.domain_context.detection_mode} · Confidence:{' '}
+                {Math.round(report.domain_context.confidence * 100)}% · Criteria Coverage:{' '}
+                {report.domain_context.coverage_percent}%
+              </Text>
+              <Text style={styles.metaLine}>
+                {report.domain_context.manuscript_stats.word_count} words ·{' '}
+                {report.domain_context.manuscript_stats.citation_markers} citations ·{' '}
+                {report.domain_context.manuscript_stats.quantitative_values} quant metrics
+              </Text>
+            </View>
+          )}
+
+          {/* Full-Paper Scan & Download PDF */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>SaaS Page Metering</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={styles.sectionTitle}>Full-Paper Scan</Text>
+              <TouchableOpacity
+                onPress={() => void Linking.openURL(getReviewPdfDownloadUrl(report.review_id))}
+                style={{
+                  backgroundColor: COLORS.primary,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                  Download PDF
+                </Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.meteringGrid}>
-              <MeterCell label="Tier" value={report.billing_tier} />
+              <MeterCell label="Mode" value="Full Paper" />
               <MeterCell
                 label="Analyzed"
                 value={`${report.analyzed_pages} / ${report.total_pages} pg`}
               />
               <MeterCell
-                label="Free Used"
-                value={`${report.free_pages_used} pg`}
-              />
-              <MeterCell
-                label="Billable"
-                value={`${report.billable_pages} pg`}
+                label="Advisory"
+                value={(report.suggested_decision || 'N/A').replace('_', ' ')}
               />
             </View>
           </View>
@@ -830,5 +1018,46 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textMuted,
     marginTop: 2,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  charCount: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    fontWeight: '600',
+  },
+  refreshLink: {
+    fontSize: 12,
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+  llmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  llmChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.neutralBg,
+    maxWidth: '100%',
+  },
+  llmChipActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primary,
+  },
+  llmChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  llmChipTextActive: {
+    color: COLORS.card,
   },
 });

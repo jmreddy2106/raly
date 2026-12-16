@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AuthorGraphPanel } from "./features/author-graph/AuthorGraphPanel";
 import { PaperSearchPanel } from "./features/paper-search/PaperSearchPanel";
 import { PaperUploadPanel } from "./features/paper-upload/PaperUploadPanel";
 import { ReviewReportView } from "./features/review-report/ReviewReportView";
 import { fetchRubric } from "./services/api";
+import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap-icons/font/bootstrap-icons.css";
 import "./styles.css";
 import type { ReviewResponse, RubricResponse } from "./types/raly";
 
-type NavTab = "review" | "search" | "rubric";
+type NavTab = "review" | "search" | "authors" | "rubric";
 
 const RubricPanel: React.FC = () => {
   const [rubric, setRubric] = useState<RubricResponse | null>(null);
@@ -168,21 +171,28 @@ function App() {
               className={`nav-tab ${activeTab === "review" ? "active" : ""}`}
               onClick={() => setActiveTab("review")}
             >
-              Upload &amp; Review
+              <i className="bi bi-file-earmark-check me-1" /> Upload &amp; Review
             </button>
             <button
               type="button"
               className={`nav-tab ${activeTab === "search" ? "active" : ""}`}
               onClick={() => setActiveTab("search")}
             >
-              Semantic Search &amp; Corpus
+              <i className="bi bi-search me-1" /> Semantic Search &amp; Corpus
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === "authors" ? "active" : ""}`}
+              onClick={() => setActiveTab("authors")}
+            >
+              <i className="bi bi-diagram-3 me-1" /> Author Graph
             </button>
             <button
               type="button"
               className={`nav-tab ${activeTab === "rubric" ? "active" : ""}`}
               onClick={() => setActiveTab("rubric")}
             >
-              Scoring Rubric
+              <i className="bi bi-list-check me-1" /> Scoring Rubric
             </button>
           </nav>
         </div>
@@ -200,6 +210,8 @@ function App() {
         )}
 
         {activeTab === "search" && <PaperSearchPanel />}
+
+        {activeTab === "authors" && <AuthorGraphPanel />}
 
         {activeTab === "rubric" && <RubricPanel />}
       </main>
