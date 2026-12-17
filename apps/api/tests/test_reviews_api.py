@@ -109,6 +109,7 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         get_resp = client.get(f"/api/v1/reviews/{review['review_id']}")
         assert get_resp.status_code == 200
         assert get_resp.json()["paper_id"] == "doi:10.3390/demo1"
+        assert get_resp.json()["domain_context"]["domain_id"] == "ai_ml"
         assert len(get_resp.json()["question_responses"]) == 12
 
         list_resp = client.get("/api/v1/reviews/paper/doi:10.3390/demo1")

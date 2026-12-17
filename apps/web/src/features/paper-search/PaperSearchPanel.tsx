@@ -16,6 +16,7 @@ import type {
   PublisherFilter,
   SearchMatchResponse,
 } from "../../types/raly";
+import { downloadBibTeX, downloadRIS } from "../../utils/citations";
 
 const PUBLISHERS: Array<{ value: PublisherFilter; label: string }> = [
   { value: "all", label: "All Publishers" },
@@ -456,6 +457,7 @@ export const PaperSearchPanel: React.FC = () => {
                   <th>Identifiers</th>
                   <th>Download</th>
                   <th>Vector Index</th>
+                  <th>Cite</th>
                 </tr>
               </thead>
               <tbody>
@@ -490,6 +492,60 @@ export const PaperSearchPanel: React.FC = () => {
                       <span className={`status-pill status-${paper.vector_status}`}>
                         {paper.vector_status}
                       </span>
+                    </td>
+                    <td>
+                      <div className="btn-group btn-group-sm" role="group" aria-label="Export citation">
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          title="Download BibTeX (.bib)"
+                          onClick={() =>
+                            downloadBibTeX(
+                              [
+                                {
+                                  paper_id: paper.paper_id,
+                                  title: paper.title,
+                                  authors: paper.authors,
+                                  year: paper.publication_year,
+                                  venue: paper.venue,
+                                  publisher: paper.publisher,
+                                  doi: paper.doi,
+                                  arxiv_id: paper.arxiv_id,
+                                  url: paper.pdf_url,
+                                },
+                              ],
+                              `${paper.paper_id.replace(/[^a-zA-Z0-9_-]/g, "_")}.bib`
+                            )
+                          }
+                        >
+                          .bib
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          title="Download RIS (.ris)"
+                          onClick={() =>
+                            downloadRIS(
+                              [
+                                {
+                                  paper_id: paper.paper_id,
+                                  title: paper.title,
+                                  authors: paper.authors,
+                                  year: paper.publication_year,
+                                  venue: paper.venue,
+                                  publisher: paper.publisher,
+                                  doi: paper.doi,
+                                  arxiv_id: paper.arxiv_id,
+                                  url: paper.pdf_url,
+                                },
+                              ],
+                              `${paper.paper_id.replace(/[^a-zA-Z0-9_-]/g, "_")}.ris`
+                            )
+                          }
+                        >
+                          .ris
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

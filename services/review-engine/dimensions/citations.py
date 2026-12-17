@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+
+import httpx
 
 from services.review_engine.evidence.models import (
     DimensionAssessment,
@@ -12,11 +15,33 @@ from services.review_engine.evidence.models import (
 
 NUMERIC_CITATION_PATTERN = re.compile(r"\[\s*\d+(?:\s*[-,]\s*\d+)*\s*\]")
 AUTHOR_YEAR_PATTERN = re.compile(r"\([A-Z][A-Za-z\-]+(?:\s+et\s+al\.)?,?\s*(?:19|20)\d{2}[a-z]?\)")
+DOI_PATTERN = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Za-z0-9]+\b")
+ARXIV_PATTERN = re.compile(r"\barXiv:\s*\d{4}\.\d{4,5}(?:v\d+)?\b", re.IGNORECASE)
 DOI_OR_ARXIV_PATTERN = re.compile(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+|arXiv:\d{4}\.\d{4,5})", re.IGNORECASE)
+MALFORMED_DOI_PATTERN = re.compile(r"\b(?:doi:\s*10\.\d{1,3}/?\s|10\.\d{1,3}/[^\s]{1,4}\b)", re.IGNORECASE)
 YEAR_PATTERN = re.compile(r"\b(202[0-6]|201\d)\b")
 
 
-def assess(text: str) -> dict:
+def verify_doi_crossref(doi: str, *, timeout: float = 3.0) -> bool:
+    """Verify whether a DOI resolves via Crossref Works API."""
+    cleaned = doi.strip().rstrip(".,;)")
+    try:
+        resp = httpx.get(
+            f"https://api.crossref.org/works/{cleaned}",
+            timeout=timeout,
+            follow_redirects=True,
+        )
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
+def assess(
+    text: str,
+    *,
+    verify_live_dois: bool = False,
+    verify_doi_fn: Callable[[str], bool] | None = None,
+) -> dict:
     """Return an evidence-backed assessment for citation quality and reference integrity."""
     cleaned = text.strip()
     if len(cleaned) < 40:
@@ -42,8 +67,21 @@ def assess(text: str) -> dict:
     author_year_cites = AUTHOR_YEAR_PATTERN.findall(cleaned)
     total_intext = len(numeric_cites) + len(author_year_cites)
     has_ref_section = bool(re.search(r"\b(references|bibliography)\b", cleaned, re.IGNORECASE))
-    identifiers = DOI_OR_ARXIV_PATTERN.findall(cleaned)
+    dois = sorted({d.rstrip(".,;)") for d in DOI_PATTERN.findall(cleaned)})
+    arxiv_ids = sorted({a.replace(" ", "") for a in ARXIV_PATTERN.findall(cleaned)})
+    identifiers = dois + arxiv_ids
+    malformed_dois = MALFORMED_DOI_PATTERN.findall(cleaned)
     recent_years = [int(y) for y in YEAR_PATTERN.findall(cleaned) if int(y) >= 2022]
+
+    verified_dois: list[str] = []
+    unverified_dois: list[str] = []
+    verifier = verify_doi_fn or (verify_doi_crossref if verify_live_dois else None)
+    if verifier is not None and dois:
+        for d in dois[:10]:
+            if verifier(d):
+                verified_dois.append(d)
+            else:
+                unverified_dois.append(d)
 
     score = 35.0
     findings: list[Finding] = []
@@ -100,6 +138,36 @@ def assess(text: str) -> dict:
             )
         )
 
+    if malformed_dois:
+        score -= 5.0
+        findings.append(
+            Finding(
+                dimension="citations",
+                severity="medium",
+                location="References section",
+                evidence=f"Detected {len(malformed_dois)} potentially malformed DOI prefix(es): {', '.join(malformed_dois[:3])}.",
+                recommendation="Fix malformed DOI prefixes (valid DOIs start with 10.<4-9 digits>/<suffix>).",
+                confidence=0.82,
+            )
+        )
+        weaknesses.append("Contains malformed DOI syntax in references.")
+
+    if unverified_dois:
+        score -= 5.0
+        findings.append(
+            Finding(
+                dimension="citations",
+                severity="medium",
+                location="References section",
+                evidence=f"Unresolved DOI(s) via Crossref lookup: {', '.join(unverified_dois[:3])}.",
+                recommendation="Verify that all cited DOIs resolve to valid published records.",
+                confidence=0.88,
+            )
+        )
+        weaknesses.append(f"Unverified DOI(s) detected: {', '.join(unverified_dois[:3])}.")
+    elif verified_dois:
+        strengths.append(f"Verified {len(verified_dois)} DOI(s) against Crossref.")
+
     if recent_years:
         score += 5.0
         strengths.append(f"Cites recent literature (2022–2026: {len(recent_years)} year mentions).")
@@ -142,6 +210,11 @@ def assess(text: str) -> dict:
             "intext_citation_count": total_intext,
             "has_references_section": has_ref_section,
             "persistent_identifier_count": len(identifiers),
+            "doi_count": len(dois),
+            "arxiv_count": len(arxiv_ids),
+            "malformed_doi_count": len(malformed_dois),
+            "verified_doi_count": len(verified_dois),
+            "unverified_doi_count": len(unverified_dois),
             "recent_year_mentions": len(recent_years),
         },
     ).model_dump()

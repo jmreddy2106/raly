@@ -118,6 +118,7 @@ def _persist_report(db: Session, report: dict[str, Any]) -> None:
         editor_decision=report.get("editor_decision"),
         editor_notes=report.get("editor_notes"),
         dimensions=report["dimensions"],
+        domain_context=report.get("domain_context"),
         findings=report["findings"],
         strengths=report["strengths"],
         weaknesses=report["weaknesses"],
