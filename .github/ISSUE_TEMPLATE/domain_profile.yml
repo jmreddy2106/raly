@@ -1,0 +1,30 @@
+name: New Domain Profile Request
+description: Propose a new domain-specific heuristic profile for paper quality review
+title: "[Domain]: "
+labels: ["enhancement", "good first issue"]
+body:
+  - type: input
+    id: domain_name
+    attributes:
+      label: Research Domain / Field
+      placeholder: e.g. Finance & Economics, Materials Science, Law, Climate Science
+    validations:
+      required: true
+  - type: textarea
+    id: keywords
+    attributes:
+      label: Domain Detection Keywords
+      description: Key terms that uniquely identify papers in this field.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Domain-Specific Quality Criteria
+      description: Methodological, ethical, statistical, or reproducibility checks required in this field.
+      placeholder: |
+        - Criterion 1: ...
+        - Criterion 2: ...
+        - Criterion 3: ...
+    validations:
+      required: true
