@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a bug in Raly API, Web UI, Mobile App, or Review Engine
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: Clear description of what went wrong.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Backend API (apps/api)
+        - Web App (apps/web)
+        - Mobile App (apps/mobile)
+        - Review Engine (services/review-engine)
+        - Ingestion / Collector (services/ingestion)
+        - Docker / Infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start Docker stack...
+        2. Upload file or call endpoint...
+        3. Observe error...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Paste any relevant stack traces, API responses, or screenshots.
