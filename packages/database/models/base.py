@@ -47,6 +47,14 @@ def init_database(engine: Engine) -> None:
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE paper_reviews "
+                    "ADD COLUMN IF NOT EXISTS domain_context JSONB"
+                )
+            )
 
 
 @contextmanager
