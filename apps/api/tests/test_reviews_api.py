@@ -176,5 +176,48 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         )
         assert good_pdf_resp.status_code == 200
         assert good_pdf_resp.json()["paper_id"] == "uploaded-1"
+
+        # Image-only PDF (embedded image with no selectable text) must be rejected with HTTP 400
+        from fpdf import FPDF
+        from PIL import Image
+
+        img_buf = io.BytesIO()
+        Image.new("RGB", (240, 180), color=(245, 245, 245)).save(img_buf, format="PDF")
+        img_pdf_bytes = img_buf.getvalue()
+
+        for endpoint in ("/api/v1/reviews/analyze-pdf", "/api/v1/reviews/analyze-document"):
+            img_resp = client.post(
+                endpoint,
+                data={"paper_id": "scanned-img-1", "paid_access": "false", "check_similarity": "false"},
+                files={"file": ("scanned.pdf", img_pdf_bytes, "application/pdf")},
+            )
+            assert img_resp.status_code == 400
+            assert "image" in img_resp.json()["detail"].lower()
+
+        # Text-based PDF that ALSO contains an embedded figure/image must still be accepted
+        png_buf = io.BytesIO()
+        Image.new("RGB", (120, 80), color=(37, 99, 235)).save(png_buf, format="PNG")
+        png_buf.seek(0)
+        mixed_pdf = FPDF()
+        mixed_pdf.add_page()
+        mixed_pdf.set_font("Helvetica", size=11)
+        mixed_pdf.multi_cell(
+            0,
+            6,
+            "Abstract: We propose a novel approach.\n"
+            "Introduction: Background and citations [1].\n"
+            "Literature Review: Prior work analysis.\n"
+            "Methodology: Dataset benchmark and ablation.\n"
+            "Results and Discussions: Table 1 shows 91.5% accuracy.\n"
+            "References: [1] Doe 2025.",
+        )
+        mixed_pdf.image(png_buf, x=15, y=80, w=40)
+        mixed_resp = client.post(
+            "/api/v1/reviews/analyze-document",
+            data={"paper_id": "mixed-fig-1", "paid_access": "false", "check_similarity": "false"},
+            files={"file": ("with_figure.pdf", bytes(mixed_pdf.output()), "application/pdf")},
+        )
+        assert mixed_resp.status_code == 200
+        assert mixed_resp.json()["paper_id"] == "mixed-fig-1"
     finally:
         app.dependency_overrides.clear()
