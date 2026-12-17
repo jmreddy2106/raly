@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from packages.database.models.review import PaperReview
+from packages.database.repositories.paper_repository import PaperRepository
 from packages.database.repositories.review_repository import ReviewRepository
 from services.notifications.email_service import send_editor_decision_email
 from services.review_engine_bridge import ensure_review_engine_registered
@@ -29,6 +30,7 @@ ensure_review_engine_registered()
 
 from services.review_engine.evidence.question_evaluator import evaluate_questionnaire  # noqa: F401
 from services.review_engine.llm.local_llm import list_available_local_models
+from services.review_engine.domain.profiles import list_domain_profiles
 from services.review_engine.prompts.questionnaire_loader import load_questionnaire
 from services.review_engine.prompts.rubric_v1 import (
     DEFAULT_DIMENSION_WEIGHTS,
@@ -53,23 +55,45 @@ SUPPORTED_EXTENSIONS: set[str] = _load_document_extractor().SUPPORTED_EXTENSIONS
 router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
 
 
+def _resolve_match_url(paper_id: str, paper: Any = None) -> str:
+    if paper is not None:
+        if getattr(paper, "pdf_url", None):
+            return str(paper.pdf_url)
+        if getattr(paper, "doi", None):
+            return f"https://doi.org/{paper.doi}"
+        if getattr(paper, "arxiv_id", None):
+            return f"https://arxiv.org/abs/{paper.arxiv_id}"
+    lower = paper_id.lower()
+    if lower.startswith("doi:"):
+        return f"https://doi.org/{paper_id[4:]}"
+    if lower.startswith("arxiv:"):
+        return f"https://arxiv.org/abs/{paper_id[6:]}"
+    return f"/api/v1/papers/{paper_id}"
+
+
 def _build_similarity_fn(db: Session, enabled: bool) -> Any:
     if not enabled:
         return None
     pipeline = PaperVectorizationPipeline(vector_store=PgVectorStore(db))
+    paper_repo = PaperRepository(db)
 
     def _search(query_text: str) -> list[dict[str, Any]]:
         matches = pipeline.semantic_search(query_text, top_k=5)
-        return [
-            {
-                "paper_id": m.paper_id,
-                "chunk_id": m.chunk_id,
-                "score": round(m.score, 4),
-                "page_number": m.page_number,
-                "note": "Semantic/textual similarity; not proof of plagiarism.",
-            }
-            for m in matches
-        ]
+        enriched: list[dict[str, Any]] = []
+        for m in matches:
+            paper = paper_repo.get_by_paper_id(m.paper_id)
+            enriched.append(
+                {
+                    "paper_id": m.paper_id,
+                    "title": getattr(paper, "title", None) if paper else None,
+                    "url": _resolve_match_url(m.paper_id, paper),
+                    "chunk_id": m.chunk_id,
+                    "score": round(m.score, 4),
+                    "page_number": m.page_number,
+                    "note": "Semantic/textual similarity; not proof of plagiarism.",
+                }
+            )
+        return enriched
 
     return _search
 
@@ -149,6 +173,12 @@ def get_local_llm_models() -> dict[str, list[dict[str, str]]]:
     return {"models": list_available_local_models()}
 
 
+@router.get("/domains")
+def get_review_domains() -> dict[str, list[dict[str, Any]]]:
+    """Return available domain profiles for contextual heuristic review."""
+    return {"domains": list_domain_profiles()}
+
+
 @router.post("/analyze-text", response_model=ReviewResponse)
 def analyze_text(
     payload: ReviewTextRequest,
@@ -160,13 +190,17 @@ def analyze_text(
     generator = ReviewReportGenerator(
         similarity_search_fn=_build_similarity_fn(db, payload.check_similarity),
     )
-    report = generator.review_text(
-        paper_id=payload.paper_id,
-        text=payload.text,
-        total_pages=payload.total_pages,
-        paid_access=payload.paid_access,
-        llm_model=payload.llm_model,
-    )
+    try:
+        report = generator.review_text(
+            paper_id=payload.paper_id,
+            text=payload.text,
+            total_pages=payload.total_pages,
+            paid_access=payload.paid_access,
+            llm_model=payload.llm_model,
+            domain=payload.domain,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     _persist_report(db, report)
     return ReviewResponse(**report)
 
@@ -179,6 +213,7 @@ async def analyze_uploaded_pdf(
     paid_access: Annotated[bool, Form()] = False,
     check_similarity: Annotated[bool, Form()] = True,
     llm_model: Annotated[str, Form()] = "heuristic:default",
+    domain: Annotated[str, Form()] = "auto",
 ) -> ReviewResponse:
     """Upload a PDF and generate a full-paper quality report."""
     content = await file.read()
@@ -191,12 +226,16 @@ async def analyze_uploaded_pdf(
         generator = ReviewReportGenerator(
             similarity_search_fn=_build_similarity_fn(db, check_similarity),
         )
-        report = generator.review_pdf(
-            paper_id=paper_id,
-            pdf_path=Path(tmp.name),
-            paid_access=paid_access,
-            llm_model=llm_model,
-        )
+        try:
+            report = generator.review_pdf(
+                paper_id=paper_id,
+                pdf_path=Path(tmp.name),
+                paid_access=paid_access,
+                llm_model=llm_model,
+                domain=domain,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     _persist_report(db, report)
     return ReviewResponse(**report)
@@ -210,6 +249,7 @@ async def analyze_uploaded_document(
     paid_access: Annotated[bool, Form()] = False,
     check_similarity: Annotated[bool, Form()] = True,
     llm_model: Annotated[str, Form()] = "heuristic:default",
+    domain: Annotated[str, Form()] = "auto",
 ) -> ReviewResponse:
     """Upload any supported document (.pdf, .md, .txt, .doc, .docx, .rtf, .tex, .html, .htm) and generate a quality report."""
     if not llm_model or not llm_model.strip():
@@ -237,6 +277,7 @@ async def analyze_uploaded_document(
                 file_path=Path(tmp.name),
                 paid_access=paid_access,
                 llm_model=llm_model,
+                domain=domain,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

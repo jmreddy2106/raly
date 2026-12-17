@@ -41,6 +41,8 @@ export interface DimensionBreakdown {
 
 export interface SimilarityMatch {
   paper_id: string;
+  title?: string | null;
+  url?: string | null;
   chunk_id: string;
   score: number;
   page_number: number | null;
@@ -52,6 +54,40 @@ export type EditorDecisionType =
   | "minor_revision"
   | "major_revision"
   | "reject";
+
+export interface DomainProfileOption {
+  id: string;
+  label: string;
+  description: string;
+  criteria: string[];
+}
+
+export interface DomainContext {
+  domain_id: string;
+  domain_label: string;
+  detection_mode: string;
+  confidence: number;
+  coverage_percent: number;
+  matched_keywords: string[];
+  criteria_met: Array<{
+    id: string;
+    label: string;
+    matched_term: string;
+    evidence: string;
+  }>;
+  criteria_missing: Array<{
+    id: string;
+    label: string;
+    severity: string;
+    recommendation: string;
+  }>;
+  manuscript_stats: {
+    word_count: number;
+    sentence_count: number;
+    citation_markers: number;
+    quantitative_values: number;
+  };
+}
 
 export interface ReviewResponse {
   review_id: string;
@@ -71,6 +107,7 @@ export interface ReviewResponse {
     subject: string;
   } | null;
   calibration_disclaimer: string;
+  domain_context?: DomainContext | null;
   dimensions: Record<string, DimensionBreakdown>;
   question_responses: QuestionReviewResponse[];
   findings: Record<string, unknown>[];
@@ -119,6 +156,47 @@ export interface PaperListResponse {
 export interface IngestDOIResponse {
   paper: PaperResponse;
   indexed_chunks: number;
+}
+
+export interface AuthorPaperSummary {
+  paper_id: string;
+  title: string;
+  year: number | null;
+  venue?: string | null;
+  publisher?: string | null;
+  url: string;
+}
+
+export interface AuthorGraphNode {
+  id: string;
+  label: string;
+  paper_count: number;
+  is_query_match: boolean;
+  hop: number;
+  affiliations: string[];
+  years: number[];
+  papers: AuthorPaperSummary[];
+}
+
+export interface AuthorGraphEdge {
+  source: string;
+  target: string;
+  weight: number;
+  shared_papers: AuthorPaperSummary[];
+}
+
+export interface AuthorGraphResponse {
+  query: string;
+  depth: number;
+  matched_authors: string[];
+  available_authors: Array<{ name: string; paper_count: number }>;
+  nodes: AuthorGraphNode[];
+  edges: AuthorGraphEdge[];
+  stats: {
+    total_nodes: number;
+    total_edges: number;
+    matched_papers: number;
+  };
 }
 
 export interface SearchMatchResponse {

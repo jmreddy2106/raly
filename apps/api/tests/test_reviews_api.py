@@ -76,6 +76,13 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         assert review["billable_pages"] == 0
         assert review["suggested_decision"] in {"accept", "minor_revision", "major_revision", "reject"}
         assert len(review["question_responses"]) == 12
+        assert review["domain_context"] is not None
+        assert review["domain_context"]["domain_id"] == "ai_ml"
+
+        domains_resp = client.get("/api/v1/reviews/domains")
+        assert domains_resp.status_code == 200
+        domain_ids = {d["id"] for d in domains_resp.json()["domains"]}
+        assert {"auto", "ai_ml", "biomedical", "systems", "social_hci", "general"} <= domain_ids
 
         decision_resp = client.post(
             f"/api/v1/reviews/{review['review_id']}/decision",
@@ -114,6 +121,19 @@ def test_reviews_rubric_text_and_pdf_endpoints():
             files={"file": ("bad.pdf", b"not a pdf", "application/pdf")},
         )
         assert bad_pdf_resp.status_code == 400
+
+        # Non-research paper text/file must be rejected with HTTP 400
+        non_research_resp = client.post(
+            "/api/v1/reviews/analyze-text",
+            json={
+                "paper_id": "grocery-list",
+                "text": "Milk, eggs, bread, coffee beans, olive oil, and apples from the market.",
+                "total_pages": 1,
+                "check_similarity": False,
+            },
+        )
+        assert non_research_resp.status_code == 400
+        assert "research paper" in non_research_resp.json()["detail"].lower()
 
         # Test valid minimal PDF upload
         writer = PdfWriter()
