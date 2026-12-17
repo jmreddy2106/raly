@@ -84,6 +84,34 @@ def test_reviews_rubric_text_and_pdf_endpoints():
         domain_ids = {d["id"] for d in domains_resp.json()["domains"]}
         assert {"auto", "ai_ml", "biomedical", "systems", "social_hci", "general"} <= domain_ids
 
+        doc_types_resp = client.get("/api/v1/reviews/document-types")
+        assert doc_types_resp.status_code == 200
+        doc_types = doc_types_resp.json()["document_types"]
+        assert doc_types[0]["id"] == "research_paper"
+        assert doc_types[0]["is_default"] is True
+        assert {"research_paper", "term_paper", "thesis", "auto"} <= {d["id"] for d in doc_types}
+        assert review["document_type_context"] is not None
+        assert review["document_type_context"]["effective_type"] == "research_paper"
+
+        term_resp = client.post(
+            "/api/v1/reviews/analyze-text",
+            json={
+                "paper_id": "term-essay-1",
+                "text": (
+                    "Term paper coursework submitted to Professor Kim. "
+                    "Introduction: We examine cloud governance. "
+                    "Literature Review: Prior essays discuss compliance (Lee, 2024). "
+                    "Conclusion: Governance requires audits. References: Lee 2024."
+                ),
+                "total_pages": 3,
+                "check_similarity": False,
+                "document_type": "term_paper",
+            },
+        )
+        assert term_resp.status_code == 200
+        assert term_resp.json()["document_type_context"]["effective_type"] == "term_paper"
+        assert term_resp.json()["document_type_context"]["detected_type"] == "term_paper"
+
         decision_resp = client.post(
             f"/api/v1/reviews/{review['review_id']}/decision",
             json={

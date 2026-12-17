@@ -79,6 +79,9 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
       `# Raly Review Report: ${review.paper_id}`,
       `- **Review ID**: ${review.review_id}`,
       `- **Overall Score**: ${formatScore(review.overall_score)} / 100 (${review.grade || "Unscored"})`,
+      review.document_type_context
+        ? `- **Document Type**: ${review.document_type_context.effective_label} (Detected: ${review.document_type_context.detected_label}, ${Math.round(review.document_type_context.confidence * 100)}% confidence)`
+        : "",
       review.domain_context
         ? `- **Domain**: ${review.domain_context.domain_label} (${review.domain_context.detection_mode}, ${review.domain_context.coverage_percent}% criteria coverage)`
         : "",
@@ -303,6 +306,57 @@ export const ReviewReportView: React.FC<ReviewReportViewProps> = ({ review }) =>
           {decisionMessage && <p className="muted" style={{ marginTop: "0.4rem" }}>{decisionMessage}</p>}
         </section>
       </div>
+
+      {/* Document Type Classification & Sections */}
+      {review.document_type_context && (
+        <section className="card">
+          <div className="section-heading">
+            <div>
+              <h3>
+                <i className="bi bi-file-earmark-text text-primary me-2" />
+                Manuscript Type: {review.document_type_context.effective_label}
+              </h3>
+              <span className="muted small">
+                Mode: {review.document_type_context.detection_mode} · Auto-Detected:{" "}
+                <strong>{review.document_type_context.detected_label}</strong> (
+                {Math.round(review.document_type_context.confidence * 100)}% confidence)
+              </span>
+            </div>
+            <span
+              className={`band-badge ${
+                review.document_type_context.matches_selected ? "band-good" : "band-needs-improvement"
+              }`}
+            >
+              {review.document_type_context.matches_selected
+                ? "Structure Matches Type"
+                : `Looks like ${review.document_type_context.detected_label}`}
+            </span>
+          </div>
+
+          {review.document_type_context.type_signals.length > 0 && (
+            <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.1rem" }}>
+              {review.document_type_context.type_signals.map((sig, idx) => (
+                <li key={idx} className="small muted">
+                  {sig}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+            {review.document_type_context.matched_sections.map((sec) => (
+              <span key={sec} className="band-badge small band-good">
+                ✓ {sec.replace("_", " ")}
+              </span>
+            ))}
+            {review.document_type_context.missing_sections.map((sec) => (
+              <span key={`miss-${sec}`} className="band-badge small band-weak">
+                Missing: {sec.replace("_", " ")}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Domain Context & Manuscript Profile */}
       {review.domain_context && (

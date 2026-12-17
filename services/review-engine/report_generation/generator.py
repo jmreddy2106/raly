@@ -17,8 +17,13 @@ from services.review_engine.dimensions import (
     structure,
 )
 from services.review_engine.domain.profiles import analyze_domain_context
+from services.review_engine.evidence.models import Finding
 from services.review_engine.evidence.question_evaluator import evaluate_questionnaire
-from services.review_engine.evidence.research_gate import is_research_paper
+from services.review_engine.evidence.research_gate import (
+    DEFAULT_DOCUMENT_TYPE,
+    classify_document_type,
+    validate_document_structure,
+)
 from services.review_engine.llm.local_llm import generate_llm_insights
 from services.review_engine.scoring.scorer import (
     CALIBRATION_DISCLAIMER,
@@ -51,11 +56,14 @@ class ReviewReportGenerator:
         pages: list[Any] | None = None,
         llm_model: str = "heuristic:default",
         domain: str = "auto",
+        document_type: str = DEFAULT_DOCUMENT_TYPE,
     ) -> dict[str, Any]:
         """Run all 6 review dimensions + 1-5 questionnaire on manuscript text and return a complete report."""
-        is_valid, _signals, reason = is_research_paper(text)
+        is_valid, _signals, reason = validate_document_structure(text, document_type=document_type)
         if not is_valid:
             raise ValueError(reason)
+
+        doc_type_ctx = classify_document_type(text, requested_type=document_type)
 
         rid = review_id or f"rev-{uuid.uuid4().hex[:12]}"
         metering = compute_page_metering(total_pages=total_pages, paid_access=paid_access)
@@ -105,6 +113,21 @@ class ReviewReportGenerator:
         for f in domain_ctx.get("contextual_findings", []):
             findings.append(f)
 
+        if not doc_type_ctx.get("matches_selected", True) and doc_type_ctx.get("confidence", 0.0) >= 0.7:
+            findings.append(
+                Finding(
+                    dimension="structure",
+                    severity="info",
+                    location="Document Type Detection",
+                    evidence=" ".join(doc_type_ctx.get("type_signals", [])),
+                    recommendation=(
+                        f"Selected type '{doc_type_ctx['effective_label']}', but structural signals align closer with "
+                        f"'{doc_type_ctx['detected_label']}' ({int(doc_type_ctx['confidence'] * 100)}% confidence)."
+                    ),
+                    confidence=float(doc_type_ctx["confidence"]),
+                ).model_dump()
+            )
+
         for dim_name in self.scorer.raw_weights:
             dim_res = assessments.get(dim_name, {})
             for f in dim_res.get("findings", []):
@@ -147,6 +170,7 @@ class ReviewReportGenerator:
             "editor_decision": None,
             "editor_notes": None,
             "calibration_disclaimer": CALIBRATION_DISCLAIMER,
+            "document_type_context": doc_type_ctx,
             "domain_context": {
                 "domain_id": domain_ctx["domain_id"],
                 "domain_label": domain_ctx["domain_label"],
@@ -181,6 +205,7 @@ class ReviewReportGenerator:
         review_id: str | None = None,
         llm_model: str = "heuristic:default",
         domain: str = "auto",
+        document_type: str = DEFAULT_DOCUMENT_TYPE,
     ) -> dict[str, Any]:
         """Analyze all extracted pages of the paper without a page cap."""
         total_pages = len(pages)
@@ -195,6 +220,7 @@ class ReviewReportGenerator:
             pages=pages,
             llm_model=llm_model,
             domain=domain,
+            document_type=document_type,
         )
 
     def review_pdf(
@@ -206,6 +232,7 @@ class ReviewReportGenerator:
         review_id: str | None = None,
         llm_model: str = "heuristic:default",
         domain: str = "auto",
+        document_type: str = DEFAULT_DOCUMENT_TYPE,
     ) -> dict[str, Any]:
         """Extract pages from a PDF and generate a full-paper review."""
         from services.search.pipeline import _pdf_extractor
@@ -218,6 +245,7 @@ class ReviewReportGenerator:
             review_id=review_id,
             llm_model=llm_model,
             domain=domain,
+            document_type=document_type,
         )
 
     def review_document(
@@ -229,6 +257,7 @@ class ReviewReportGenerator:
         review_id: str | None = None,
         llm_model: str = "heuristic:default",
         domain: str = "auto",
+        document_type: str = DEFAULT_DOCUMENT_TYPE,
     ) -> dict[str, Any]:
         """Extract pages from any supported document format and generate a full-paper review."""
         doc_extractor = _load_document_extractor()
@@ -240,6 +269,7 @@ class ReviewReportGenerator:
             review_id=review_id,
             llm_model=llm_model,
             domain=domain,
+            document_type=document_type,
         )
 
 

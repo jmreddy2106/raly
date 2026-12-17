@@ -13,21 +13,21 @@ from services.review_engine.evidence.models import (
 EXPECTED_SECTIONS = [
     ("abstract", re.compile(r"\babstract\b", re.IGNORECASE)),
     ("introduction", re.compile(r"\bintroduction\b", re.IGNORECASE)),
-    ("related_work", re.compile(r"\b(related work|literature review|background)\b", re.IGNORECASE)),
-    ("methodology", re.compile(r"\b(methodology|methods|proposed method|approach|architecture)\b", re.IGNORECASE)),
-    ("results", re.compile(r"\b(results|experiments|evaluation|experimental setup)\b", re.IGNORECASE)),
+    ("related_work", re.compile(r"\b(related work|literature review|literature survey|literature|background)\b", re.IGNORECASE)),
+    ("methodology", re.compile(r"\b(methodology|methods|materials and methods|proposed method|approach|architecture)\b", re.IGNORECASE)),
+    ("results", re.compile(r"\b(results and discussions?|results|experiments|evaluation|experimental setup)\b", re.IGNORECASE)),
     ("conclusion", re.compile(r"\b(conclusion|conclusions|future work)\b", re.IGNORECASE)),
-    ("references", re.compile(r"\b(references|bibliography)\b", re.IGNORECASE)),
+    ("references", re.compile(r"\b(references|bibliography|works cited)\b", re.IGNORECASE)),
 ]
 
 HEADING_SECTIONS = [
     ("abstract", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:\d+\.?\s*)?abstract\b", re.IGNORECASE)),
     ("introduction", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:I|1)\.?\s*)?introduction\b", re.IGNORECASE)),
-    ("related_work", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:II|2)\.?\s*)?(?:related work|literature review|background)\b", re.IGNORECASE)),
-    ("methodology", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:III|3|2)\.?\s*)?(?:methodology|methods|proposed method|approach)\b", re.IGNORECASE)),
-    ("results", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:IV|V|4|5)\.?\s*)?(?:results|experiments|evaluation|experimental setup)\b", re.IGNORECASE)),
+    ("related_work", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:II|2)\.?\s*)?(?:related work|literature review|literature survey|literature|background)\b", re.IGNORECASE)),
+    ("methodology", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:III|3|2)\.?\s*)?(?:methodology|methods|materials and methods|proposed method|approach)\b", re.IGNORECASE)),
+    ("results", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:IV|V|4|5)\.?\s*)?(?:results and discussions?|results|experiments|evaluation|experimental setup)\b", re.IGNORECASE)),
     ("conclusion", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:(?:V|VI|5|6)\.?\s*)?(?:conclusion|conclusions)\b", re.IGNORECASE)),
-    ("references", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:references|bibliography)\b", re.IGNORECASE)),
+    ("references", re.compile(r"(?:^|\n)\s*(?:#+\s*)?(?:references|bibliography|works cited)\b", re.IGNORECASE)),
 ]
 
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -28,9 +30,10 @@ from app.schemas.review import (
 
 ensure_review_engine_registered()
 
-from services.review_engine.evidence.question_evaluator import evaluate_questionnaire  # noqa: F401
-from services.review_engine.llm.local_llm import list_available_local_models
 from services.review_engine.domain.profiles import list_domain_profiles
+from services.review_engine.evidence.question_evaluator import evaluate_questionnaire  # noqa: F401
+from services.review_engine.evidence.research_gate import list_document_types
+from services.review_engine.llm.local_llm import list_available_local_models
 from services.review_engine.prompts.questionnaire_loader import load_questionnaire
 from services.review_engine.prompts.rubric_v1 import (
     DEFAULT_DIMENSION_WEIGHTS,
@@ -119,6 +122,7 @@ def _persist_report(db: Session, report: dict[str, Any]) -> None:
         editor_notes=report.get("editor_notes"),
         dimensions=report["dimensions"],
         domain_context=report.get("domain_context"),
+        document_type_context=report.get("document_type_context"),
         findings=report["findings"],
         strengths=report["strengths"],
         weaknesses=report["weaknesses"],
@@ -180,6 +184,12 @@ def get_review_domains() -> dict[str, list[dict[str, Any]]]:
     return {"domains": list_domain_profiles()}
 
 
+@router.get("/document-types")
+def get_document_types() -> dict[str, list[dict[str, Any]]]:
+    """Return supported manuscript document types for dropdown selection (default: research_paper)."""
+    return {"document_types": list_document_types()}
+
+
 @router.post("/analyze-text", response_model=ReviewResponse)
 def analyze_text(
     payload: ReviewTextRequest,
@@ -199,11 +209,21 @@ def analyze_text(
             paid_access=payload.paid_access,
             llm_model=payload.llm_model,
             domain=payload.domain,
+            document_type=payload.document_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     _persist_report(db, report)
     return ReviewResponse(**report)
+
+
+@contextmanager
+def _temp_uploaded_file(content: bytes, suffix: str) -> Iterator[Path]:
+    """Write uploaded bytes to a closed temp file for cross-platform reader access."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir) / f"upload{suffix}"
+        tmp_path.write_bytes(content)
+        yield tmp_path
 
 
 @router.post("/analyze-pdf", response_model=ReviewResponse)
@@ -215,25 +235,25 @@ async def analyze_uploaded_pdf(
     check_similarity: Annotated[bool, Form()] = True,
     llm_model: Annotated[str, Form()] = "heuristic:default",
     domain: Annotated[str, Form()] = "auto",
+    document_type: Annotated[str, Form()] = "research_paper",
 ) -> ReviewResponse:
     """Upload a PDF and generate a full-paper quality report."""
     content = await file.read()
     if not content.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF.")
 
-    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=True) as tmp:
-        tmp.write(content)
-        tmp.flush()
+    with _temp_uploaded_file(content, ".pdf") as tmp_path:
         generator = ReviewReportGenerator(
             similarity_search_fn=_build_similarity_fn(db, check_similarity),
         )
         try:
             report = generator.review_pdf(
                 paper_id=paper_id,
-                pdf_path=Path(tmp.name),
+                pdf_path=tmp_path,
                 paid_access=paid_access,
                 llm_model=llm_model,
                 domain=domain,
+                document_type=document_type,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -251,6 +271,7 @@ async def analyze_uploaded_document(
     check_similarity: Annotated[bool, Form()] = True,
     llm_model: Annotated[str, Form()] = "heuristic:default",
     domain: Annotated[str, Form()] = "auto",
+    document_type: Annotated[str, Form()] = "research_paper",
 ) -> ReviewResponse:
     """Upload any supported document (.pdf, .md, .txt, .doc, .docx, .rtf, .tex, .html, .htm) and generate a quality report."""
     if not llm_model or not llm_model.strip():
@@ -266,19 +287,18 @@ async def analyze_uploaded_document(
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
-        tmp.write(content)
-        tmp.flush()
+    with _temp_uploaded_file(content, suffix) as tmp_path:
         generator = ReviewReportGenerator(
             similarity_search_fn=_build_similarity_fn(db, check_similarity),
         )
         try:
             report = generator.review_document(
                 paper_id=paper_id,
-                file_path=Path(tmp.name),
+                file_path=tmp_path,
                 paid_access=paid_access,
                 llm_model=llm_model,
                 domain=domain,
+                document_type=document_type,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import {
   analyzeTextForReview,
+  fetchDocumentTypes,
   fetchLocalLlmModels,
   fetchReviewDomains,
   getReviewPdfDownloadUrl,
@@ -21,6 +22,7 @@ import {
 } from '../services/api';
 import {
   DimensionBreakdown,
+  DocumentTypeOption,
   DomainProfileOption,
   LocalLLMOption,
   QuestionReviewResponse,
@@ -43,17 +45,20 @@ function sanitizePaperId(raw: string): string {
 const RESEARCH_SECTION_CHECKS: RegExp[] = [
   /\babstract\b/i,
   /\bintroduction\b/i,
-  /\b(related work|literature review|background)\b/i,
-  /\b(methodology|methods|proposed method|approach|architecture)\b/i,
-  /\b(results|experiments|evaluation|experimental setup)\b/i,
+  /\b(related work|literature review|literature survey|literature|background)\b/i,
+  /\b(methodology|methods|materials and methods|proposed method|approach|architecture)\b/i,
+  /\b(results and discussions?|results|experiments|evaluation|experimental setup)\b/i,
   /\b(conclusion|conclusions|future work)\b/i,
-  /\b(references|bibliography)\b/i,
+  /\b(references|bibliography|works cited)\b/i,
 ];
 
-function isResearchPaperText(text: string): boolean {
+function isValidManuscriptText(text: string, documentType: string): boolean {
   const cleaned = text.trim();
   if (!cleaned) return false;
   const matched = RESEARCH_SECTION_CHECKS.filter((re) => re.test(cleaned));
+  if (documentType === 'thesis' && /\b(thesis|dissertation|chapter\s+\d+)\b/i.test(cleaned)) {
+    return matched.length >= 1;
+  }
   return matched.length >= 2;
 }
 
@@ -121,20 +126,65 @@ export function UploadReviewScreen() {
     },
   ]);
   const [selectedDomain, setSelectedDomain] = useState<string>('auto');
+  const [documentTypes, setDocumentTypes] = useState<DocumentTypeOption[]>([
+    {
+      id: 'research_paper',
+      label: 'Research Paper',
+      description: 'Default empirical/theoretical research manuscript',
+      expected_sections: [],
+      is_default: true,
+    },
+    {
+      id: 'term_paper',
+      label: 'Term Paper',
+      description: 'Course paper or analytical essay',
+      expected_sections: [],
+    },
+    {
+      id: 'thesis',
+      label: 'Thesis / Dissertation',
+      description: 'Multi-chapter degree manuscript',
+      expected_sections: [],
+    },
+    {
+      id: 'survey_review',
+      label: 'Survey / Review',
+      description: 'Literature survey or systematic review',
+      expected_sections: [],
+    },
+    {
+      id: 'technical_report',
+      label: 'Technical Report',
+      description: 'Engineering or whitepaper report',
+      expected_sections: [],
+    },
+    {
+      id: 'auto',
+      label: 'Auto-Detect',
+      description: 'Infer manuscript type automatically',
+      expected_sections: [],
+    },
+  ]);
+  const [selectedDocumentType, setSelectedDocumentType] =
+    useState<string>('research_paper');
   const [loadingModels, setLoadingModels] = useState(false);
 
   const loadModels = async () => {
     setLoadingModels(true);
     try {
-      const [res, domainRes] = await Promise.all([
+      const [res, domainRes, docTypeRes] = await Promise.all([
         fetchLocalLlmModels(),
         fetchReviewDomains().catch(() => ({ domains: [] })),
+        fetchDocumentTypes().catch(() => ({ document_types: [] })),
       ]);
       if (res.models.length > 0) {
         setLlmModels(res.models);
       }
       if (domainRes.domains.length > 0) {
         setDomains(domainRes.domains);
+      }
+      if (docTypeRes.document_types.length > 0) {
+        setDocumentTypes(docTypeRes.document_types);
       }
     } catch {
       // Keep default heuristic option if server unreachable
@@ -212,6 +262,7 @@ export function UploadReviewScreen() {
           true,
           selectedLlm,
           selectedDomain,
+          selectedDocumentType,
         );
       } else {
         if (!manuscriptText.trim()) {
@@ -219,9 +270,9 @@ export function UploadReviewScreen() {
           setLoading(false);
           return;
         }
-        if (!isResearchPaperText(manuscriptText)) {
+        if (!isValidManuscriptText(manuscriptText, selectedDocumentType)) {
           setError(
-            'Review Error: Uploaded document does not appear to be a research paper (missing academic sections such as Abstract, Introduction, Methodology, Results, or References).',
+            'Review Error: Uploaded document does not match expected academic structure (missing sections such as Abstract, Introduction, Literature/Related Work, Methodology, Results & Discussions, or References).',
           );
           setLoading(false);
           return;
@@ -234,6 +285,7 @@ export function UploadReviewScreen() {
           paid_access: paidAccess,
           llm_model: selectedLlm,
           domain: selectedDomain,
+          document_type: selectedDocumentType,
         });
       }
       setReport(response);
@@ -317,6 +369,32 @@ export function UploadReviewScreen() {
           placeholderTextColor={COLORS.textMuted}
           autoCapitalize="none"
         />
+
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Document Type (Default: Research Paper)</Text>
+        </View>
+        <View style={styles.llmRow}>
+          {documentTypes.map((dt) => {
+            const active = selectedDocumentType === dt.id;
+            return (
+              <TouchableOpacity
+                key={dt.id}
+                style={[styles.llmChip, active && styles.llmChipActive]}
+                onPress={() => setSelectedDocumentType(dt.id)}
+              >
+                <Text
+                  style={[
+                    styles.llmChipText,
+                    active && styles.llmChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {dt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         <View style={styles.labelRow}>
           <Text style={styles.label}>Research Domain</Text>
@@ -510,6 +588,24 @@ export function UploadReviewScreen() {
               {report.calibration_disclaimer}
             </Text>
           </View>
+
+          {/* Document Type Classification */}
+          {report.document_type_context && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>
+                Manuscript Type: {report.document_type_context.effective_label}
+              </Text>
+              <Text style={styles.metaLine}>
+                Mode: {report.document_type_context.detection_mode} · Detected:{' '}
+                {report.document_type_context.detected_label} (
+                {Math.round(report.document_type_context.confidence * 100)}%)
+              </Text>
+              <Text style={styles.metaLine}>
+                Sections:{' '}
+                {report.document_type_context.matched_sections.join(', ') || 'none'}
+              </Text>
+            </View>
+          )}
 
           {/* Domain Context */}
           {report.domain_context && (
