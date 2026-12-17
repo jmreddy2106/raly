@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import {
+  DocumentTypeOption,
   DomainProfileOption,
   IngestDOIResponse,
   LocalLLMOption,
@@ -125,6 +126,14 @@ export async function fetchReviewDomains(): Promise<{
   );
 }
 
+export async function fetchDocumentTypes(): Promise<{
+  document_types: DocumentTypeOption[];
+}> {
+  return requestJson<{ document_types: DocumentTypeOption[] }>(
+    '/api/v1/reviews/document-types',
+  );
+}
+
 export function getReviewPdfDownloadUrl(reviewId: string): string {
   return `${configuredBaseUrl}/api/v1/reviews/${encodeURIComponent(reviewId)}/report.pdf`;
 }
@@ -141,6 +150,7 @@ export async function uploadDocumentForReview(
   checkSimilarity = true,
   llmModel = 'heuristic:default',
   domain = 'auto',
+  documentType = 'research_paper',
 ): Promise<ReviewResponse> {
   const formData = new FormData();
 
@@ -155,6 +165,7 @@ export async function uploadDocumentForReview(
   formData.append('check_similarity', String(checkSimilarity));
   formData.append('llm_model', llmModel);
   formData.append('domain', domain);
+  formData.append('document_type', documentType);
 
   return requestJson<ReviewResponse>('/api/v1/reviews/analyze-document', {
     method: 'POST',
@@ -184,6 +195,8 @@ export async function analyzeTextForReview(
       paid_access: payload.paid_access ?? true,
       check_similarity: payload.check_similarity ?? true,
       llm_model: payload.llm_model ?? 'heuristic:default',
+      domain: payload.domain ?? 'auto',
+      document_type: payload.document_type ?? 'research_paper',
     }),
   });
 }

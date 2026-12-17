@@ -47,6 +47,7 @@ class ReviewTextRequest(BaseModel):
     check_similarity: bool = True
     llm_model: str = "heuristic:default"
     domain: str = "auto"
+    document_type: str = "research_paper"
 
 
 class ReviewResponse(BaseModel):
@@ -67,6 +68,7 @@ class ReviewResponse(BaseModel):
         "These bands should be calibrated against human-reviewed papers before being used "
         "in production. They are not equivalent to journal acceptance probabilities."
     )
+    document_type_context: dict[str, Any] | None = None
     domain_context: dict[str, Any] | None = None
     dimensions: dict[str, Any] = Field(default_factory=dict)
     question_responses: list[QuestionReviewResponseSchema] = Field(default_factory=list)

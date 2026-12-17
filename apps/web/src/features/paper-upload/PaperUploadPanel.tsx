@@ -1,11 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   analyzeTextForReview,
+  fetchDocumentTypes,
   fetchLocalLlmModels,
   fetchReviewDomains,
   uploadDocumentForReview,
 } from "../../services/api";
-import type { DomainProfileOption, LocalLLMOption, ReviewResponse } from "../../types/raly";
+import type {
+  DocumentTypeOption,
+  DomainProfileOption,
+  LocalLLMOption,
+  ReviewResponse,
+} from "../../types/raly";
 
 interface PaperUploadPanelProps {
   onReviewStart?: () => void;
@@ -70,6 +76,47 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
     },
   ]);
   const [selectedDomain, setSelectedDomain] = useState("auto");
+  const [documentTypes, setDocumentTypes] = useState<DocumentTypeOption[]>([
+    {
+      id: "research_paper",
+      label: "Research Paper",
+      description:
+        "Original empirical/theoretical paper (Abstract, Introduction, Literature/Related Work, Methodology, Results & Discussions, References).",
+      expected_sections: ["abstract", "introduction", "related_work", "methodology", "results", "conclusion", "references"],
+      is_default: true,
+    },
+    {
+      id: "term_paper",
+      label: "Term Paper / Course Essay",
+      description: "Academic course paper or analytical essay.",
+      expected_sections: ["introduction", "related_work", "conclusion", "references"],
+    },
+    {
+      id: "thesis",
+      label: "Thesis / Dissertation",
+      description: "Multi-chapter degree manuscript.",
+      expected_sections: ["abstract", "introduction", "related_work", "methodology", "results", "conclusion", "references"],
+    },
+    {
+      id: "survey_review",
+      label: "Survey / Literature Review",
+      description: "Systematic review or literature survey.",
+      expected_sections: ["abstract", "introduction", "related_work", "conclusion", "references"],
+    },
+    {
+      id: "technical_report",
+      label: "Technical Report / Whitepaper",
+      description: "Engineering or institutional report.",
+      expected_sections: ["abstract", "introduction", "methodology", "results", "conclusion"],
+    },
+    {
+      id: "auto",
+      label: "Auto-Detect Manuscript Type",
+      description: "Automatically infer manuscript type from sections and cues.",
+      expected_sections: [],
+    },
+  ]);
+  const [selectedDocumentType, setSelectedDocumentType] = useState("research_paper");
   const [loadingModels, setLoadingModels] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,15 +126,19 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
   const loadModels = async () => {
     setLoadingModels(true);
     try {
-      const [modelsData, domainsData] = await Promise.all([
+      const [modelsData, domainsData, docTypesData] = await Promise.all([
         fetchLocalLlmModels(),
         fetchReviewDomains().catch(() => ({ domains: [] })),
+        fetchDocumentTypes().catch(() => ({ document_types: [] })),
       ]);
       if (modelsData.models.length > 0) {
         setLlmModels(modelsData.models);
       }
       if (domainsData.domains.length > 0) {
         setDomains(domainsData.domains);
+      }
+      if (docTypesData.document_types.length > 0) {
+        setDocumentTypes(docTypesData.document_types);
       }
     } catch {
       // Keep default heuristic option if API unreachable
@@ -143,7 +194,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
             paidAccess,
             checkSimilarity,
             selectedLlm,
-            selectedDomain
+            selectedDomain,
+            selectedDocumentType
           );
           onReviewComplete(review);
         } else {
@@ -153,7 +205,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
             paidAccess,
             checkSimilarity,
             selectedLlm,
-            selectedDomain
+            selectedDomain,
+            selectedDocumentType
           );
           onReviewComplete(review);
         }
@@ -178,7 +231,8 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
         paidAccess,
         checkSimilarity,
         selectedLlm,
-        selectedDomain
+        selectedDomain,
+        selectedDocumentType
       );
       onReviewComplete(review);
     } catch (err) {
@@ -307,6 +361,24 @@ export const PaperUploadPanel: React.FC<PaperUploadPanelProps> = ({
               onChange={(e) => setPaperId(e.target.value.slice(0, 30))}
               placeholder="e.g. arxiv-2501-01234"
             />
+          </label>
+
+          <label className="field">
+            <span>Manuscript / Document Type (Default: Research Paper)</span>
+            <select
+              value={selectedDocumentType}
+              onChange={(e) => setSelectedDocumentType(e.target.value)}
+              style={{ width: "100%", padding: "0.55rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+            >
+              {documentTypes.map((dt) => (
+                <option key={dt.id} value={dt.id}>
+                  {dt.label}{dt.is_default ? " (Default)" : ""}
+                </option>
+              ))}
+            </select>
+            <span className="muted" style={{ fontSize: "0.8rem" }}>
+              {documentTypes.find((dt) => dt.id === selectedDocumentType)?.description}
+            </span>
           </label>
 
           <label className="field">

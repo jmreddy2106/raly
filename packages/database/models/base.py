@@ -55,6 +55,22 @@ def init_database(engine: Engine) -> None:
                     "ADD COLUMN IF NOT EXISTS domain_context JSONB"
                 )
             )
+            conn.execute(
+                text(
+                    "ALTER TABLE paper_reviews "
+                    "ADD COLUMN IF NOT EXISTS document_type_context JSONB"
+                )
+            )
+    elif engine.dialect.name == "sqlite":
+        with engine.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(paper_reviews)")).fetchall()
+            }
+            if "document_type_context" not in cols:
+                conn.execute(
+                    text("ALTER TABLE paper_reviews ADD COLUMN document_type_context JSON")
+                )
 
 
 @contextmanager

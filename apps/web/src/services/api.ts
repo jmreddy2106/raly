@@ -1,5 +1,6 @@
 import type {
   AuthorGraphResponse,
+  DocumentTypeOption,
   DomainProfileOption,
   EditorDecisionType,
   IngestDOIResponse,
@@ -62,13 +63,18 @@ export async function fetchReviewDomains(): Promise<{ domains: DomainProfileOpti
   return requestJson<{ domains: DomainProfileOption[] }>("/api/v1/reviews/domains");
 }
 
+export async function fetchDocumentTypes(): Promise<{ document_types: DocumentTypeOption[] }> {
+  return requestJson<{ document_types: DocumentTypeOption[] }>("/api/v1/reviews/document-types");
+}
+
 export async function uploadDocumentForReview(
   file: File,
   paperId: string,
   paidAccess: boolean,
   checkSimilarity: boolean,
   llmModel: string = "heuristic:default",
-  domain: string = "auto"
+  domain: string = "auto",
+  documentType: string = "research_paper"
 ): Promise<ReviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -77,6 +83,7 @@ export async function uploadDocumentForReview(
   formData.append("check_similarity", String(checkSimilarity));
   formData.append("llm_model", llmModel);
   formData.append("domain", domain);
+  formData.append("document_type", documentType);
 
   return requestJson<ReviewResponse>("/api/v1/reviews/analyze-document", {
     method: "POST",
@@ -91,7 +98,8 @@ export async function analyzeTextForReview(
   paidAccess: boolean,
   checkSimilarity: boolean,
   llmModel: string = "heuristic:default",
-  domain: string = "auto"
+  domain: string = "auto",
+  documentType: string = "research_paper"
 ): Promise<ReviewResponse> {
   return requestJson<ReviewResponse>("/api/v1/reviews/analyze-text", {
     method: "POST",
@@ -104,6 +112,7 @@ export async function analyzeTextForReview(
       check_similarity: checkSimilarity,
       llm_model: llmModel,
       domain,
+      document_type: documentType,
     }),
   });
 }

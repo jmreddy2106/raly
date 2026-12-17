@@ -62,6 +62,31 @@ export interface DomainProfileOption {
   criteria: string[];
 }
 
+export interface DocumentTypeOption {
+  id: string;
+  label: string;
+  description: string;
+  expected_sections: string[];
+  is_default?: boolean;
+}
+
+export interface DocumentTypeContext {
+  selected_type: string;
+  selected_label: string;
+  effective_type: string;
+  effective_label: string;
+  detected_type: string;
+  detected_label: string;
+  detection_mode: string;
+  confidence: number;
+  matches_selected: boolean;
+  matched_sections: string[];
+  matched_expected_sections: string[];
+  missing_sections: string[];
+  type_signals: string[];
+  all_scores: Record<string, number>;
+}
+
 export interface DomainContext {
   domain_id: string;
   domain_label: string;
@@ -107,6 +132,7 @@ export interface ReviewResponse {
     subject: string;
   } | null;
   calibration_disclaimer: string;
+  document_type_context?: DocumentTypeContext | null;
   domain_context?: DomainContext | null;
   dimensions: Record<string, DimensionBreakdown>;
   question_responses: QuestionReviewResponse[];

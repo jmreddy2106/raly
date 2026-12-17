@@ -216,3 +216,59 @@ def test_domain_context_auto_and_manual_profiles():
     )
     assert cit_res["metrics"]["verified_doi_count"] == 1
     assert cit_res["metrics"]["unverified_doi_count"] == 1
+
+
+def test_document_type_classifier_and_selector():
+    from services.review_engine.evidence.research_gate import (
+        classify_document_type,
+        list_document_types,
+        validate_document_structure,
+    )
+
+    doc_types = list_document_types()
+    assert doc_types[0]["id"] == "research_paper"
+    assert doc_types[0]["is_default"] is True
+    assert {"research_paper", "term_paper", "thesis", "survey_review", "technical_report", "auto"} <= {
+        d["id"] for d in doc_types
+    }
+
+    # 1. Research paper with Literature & Results and Discussions
+    rp_text = (
+        "Abstract\nWe evaluate a new retrieval model.\n"
+        "Introduction\nPrior work has gaps [1].\n"
+        "Literature\nPrevious studies in retrieval.\n"
+        "Methodology\nWe benchmark on MS MARCO.\n"
+        "Results and Discussions\nTable 1 reports 92.1% accuracy.\n"
+        "References\n[1] Smith 2024."
+    )
+    rp_ctx = classify_document_type(rp_text, requested_type="auto")
+    assert rp_ctx["detected_type"] == "research_paper"
+    assert "related_work" in rp_ctx["matched_sections"]
+    assert "results" in rp_ctx["matched_sections"]
+
+    # 2. Term paper without Abstract/Methodology
+    tp_text = (
+        "Term Paper for CS401 Coursework. Submitted to Professor Lee.\n"
+        "Introduction\nThis essay analyzes algorithmic fairness.\n"
+        "Literature Review\nSeveral scholars have debated fairness metrics (Doe, 2023).\n"
+        "Conclusion\nWe summarize key policy takeaways.\n"
+        "References\nDoe (2023) Ethics in AI."
+    )
+    tp_ctx = classify_document_type(tp_text, requested_type="term_paper")
+    assert tp_ctx["detected_type"] == "term_paper"
+    assert tp_ctx["matches_selected"] is True
+    ok_tp, _, _ = validate_document_structure(tp_text, document_type="term_paper")
+    assert ok_tp is True
+
+    # 3. Thesis / Dissertation
+    thesis_text = (
+        "A Dissertation submitted in partial fulfillment of the degree of Doctor of Philosophy.\n"
+        "Supervisor: Dr. Patel. Acknowledgements.\n"
+        "Chapter 1 Introduction\nChapter 2 Literature Review\nChapter 3 Methodology\n"
+        "Chapter 4 Results and Discussion\nBibliography\n[1] Alpha 2024."
+    )
+    th_ctx = classify_document_type(thesis_text, requested_type="thesis")
+    assert th_ctx["detected_type"] == "thesis"
+    assert th_ctx["matches_selected"] is True
+    ok_th, _, _ = validate_document_structure(thesis_text, document_type="thesis")
+    assert ok_th is True
