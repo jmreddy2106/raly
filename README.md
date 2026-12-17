@@ -20,6 +20,10 @@ similarity analysis, and research analytics.
 - **Semantic Search, Similarity Links & Admin Collector**: `pgvector` semantic search with clickable similarity match URLs (`doi.org`, `arxiv.org`, PDF) and topic-rotating **Admin Collect / Stop** controls (`GET/POST /api/v1/papers/collect/*`).
 - **Interactive D3 v7 Author Collaboration Graph (Web)**: Search any author in the database (`GET /api/v1/authors/graph`) with Force/Tree layouts, hop filtering, drag-to-pin/double-click-to-unpin nodes, and a Bootstrap 5 + Bootstrap Icons inspector drawer.
 
+## Architecture
+
+![Raly Architecture Diagram](docs/architecture/raly-architecture.jpg)
+
 ## Modules
 
 - `apps/web`: frontend
