@@ -6,6 +6,7 @@ import type {
   AuthorGraphNode,
   AuthorGraphResponse,
 } from "../../types/raly";
+import { downloadBibTeX, downloadRIS } from "../../utils/citations";
 
 interface SimNode extends d3.SimulationNodeDatum, AuthorGraphNode {
   r: number;
@@ -924,8 +925,56 @@ export const AuthorGraphPanel: React.FC = () => {
                             </div>
 
                             <div>
-                              <div className="text-body-secondary fw-semibold mb-1">
-                                Papers ({selectedNode.papers.length})
+                              <div className="d-flex justify-content-between align-items-center mb-1">
+                                <span className="text-body-secondary fw-semibold">
+                                  Papers ({selectedNode.papers.length})
+                                </span>
+                                {selectedNode.papers.length > 0 && (
+                                  <div className="btn-group btn-group-sm">
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-secondary py-0 px-1"
+                                      title="Export author's papers as BibTeX"
+                                      onClick={() =>
+                                        downloadBibTeX(
+                                          selectedNode.papers.map((p) => ({
+                                            paper_id: p.paper_id,
+                                            title: p.title,
+                                            authors: [selectedNode.label],
+                                            year: p.year,
+                                            venue: p.venue,
+                                            publisher: p.publisher,
+                                            url: p.url,
+                                          })),
+                                          `${selectedNode.label.replace(/\s+/g, "_")}.bib`
+                                        )
+                                      }
+                                    >
+                                      .bib
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-secondary py-0 px-1"
+                                      title="Export author's papers as RIS"
+                                      onClick={() =>
+                                        downloadRIS(
+                                          selectedNode.papers.map((p) => ({
+                                            paper_id: p.paper_id,
+                                            title: p.title,
+                                            authors: [selectedNode.label],
+                                            year: p.year,
+                                            venue: p.venue,
+                                            publisher: p.publisher,
+                                            url: p.url,
+                                          })),
+                                          `${selectedNode.label.replace(/\s+/g, "_")}.ris`
+                                        )
+                                      }
+                                    >
+                                      .ris
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                               <div className="list-group list-group-flush">
                                 {selectedNode.papers.map((p) => (

@@ -196,3 +196,23 @@ def test_domain_context_auto_and_manual_profiles():
     assert bio_report["domain_context"]["domain_id"] == "biomedical"
     assert bio_report["domain_context"]["detection_mode"] == "manual"
     assert any("Ethics / IRB" in c["label"] for c in bio_report["domain_context"]["criteria_missing"])
+
+    from services.review_engine.domain.profiles import list_domain_profiles
+    from services.review_engine.dimensions import citations
+
+    domain_ids = {d["id"] for d in list_domain_profiles()}
+    assert {
+        "finance_econ",
+        "physics_chem",
+        "climate_env",
+        "law_policy",
+        "robotics",
+    } <= domain_ids
+
+    cit_res = citations.assess(
+        "Abstract: We evaluate [1] and [2] with DOI 10.1038/s41586-021-03819-2 "
+        "and DOI 10.9999/broken-doi. References [1] 2024.",
+        verify_doi_fn=lambda doi: doi == "10.1038/s41586-021-03819-2",
+    )
+    assert cit_res["metrics"]["verified_doi_count"] == 1
+    assert cit_res["metrics"]["unverified_doi_count"] == 1

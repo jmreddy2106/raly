@@ -214,6 +214,178 @@ DOMAIN_PROFILES: dict[str, DomainProfile] = {
             ),
         ),
     ),
+    "finance_econ": DomainProfile(
+        id="finance_econ",
+        label="Finance & Economics",
+        description="Evaluates econometric identification, endogeneity/robustness checks, empirical data periods, and policy implications.",
+        keyword_pattern=re.compile(
+            r"\b(econometric|gdp|inflation|monetary policy|asset pricing|portfolio|volatility|"
+            r"regression|panel data|difference-in-differences|instrumental variable|equilibrium|macroeconomic)\b",
+            re.IGNORECASE,
+        ),
+        criteria=(
+            DomainCriterion(
+                id="identification_strategy",
+                label="Causal Identification & Endogeneity",
+                pattern=re.compile(r"\b(instrumental variable|difference-in-differences|propensity score|fixed effects|endogeneity|causality)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Explicitly state the econometric identification strategy and address endogeneity/omitted-variable bias.",
+            ),
+            DomainCriterion(
+                id="robustness_checks",
+                label="Robustness & Sensitivity Checks",
+                pattern=re.compile(r"\b(robustness|placebo test|heteroskedasticity|clustered standard error|sub-sample)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Include robustness checks, placebo tests, and appropriately clustered standard errors.",
+            ),
+            DomainCriterion(
+                id="sample_period_data",
+                label="Sample Period & Financial Data Sources",
+                pattern=re.compile(r"\b(compustat|crsp|bloomberg|world bank|imf|fred|sample period|quarterly|annual)\b", re.IGNORECASE),
+                severity="medium",
+                recommendation="Document exact financial data providers, sample time horizon, and survivorship-bias handling.",
+            ),
+            DomainCriterion(
+                id="econ_limitations",
+                label="External Validity & Policy Scope",
+                pattern=re.compile(r"\b(policy implication|external validity|limitation|structural break)\b", re.IGNORECASE),
+                severity="medium",
+                recommendation="Discuss external validity across market regimes and concrete policy or managerial implications.",
+            ),
+        ),
+    ),
+    "physics_chem": DomainProfile(
+        id="physics_chem",
+        label="Physics, Chemistry & Materials",
+        description="Evaluates experimental apparatus, characterization, uncertainty propagation, conservation/boundary conditions, and spectra/data.",
+        keyword_pattern=re.compile(
+            r"\b(spectroscopy|diffraction|quantum|hamiltonian|thermodynamic|catalyst|synthesis|"
+            r"crystal|bandgap|xrd|nmr|sem|tem|molecular dynamics|density functional|dft)\b",
+            re.IGNORECASE,
+        ),
+        criteria=(
+            DomainCriterion(
+                id="apparatus_synthesis",
+                label="Synthesis / Experimental Apparatus",
+                pattern=re.compile(r"\b(apparatus|synthesis|reagent|purity|calibrat|chamber|temperature|pressure)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Specify reagent purities, instrument calibration, and synthesis/apparatus operating parameters.",
+            ),
+            DomainCriterion(
+                id="characterization",
+                label="Structural / Spectroscopic Characterization",
+                pattern=re.compile(r"\b(xrd|nmr|ftir|raman|sem|tem|xps|uv-vis|mass spectrometry|characterization)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Provide complementary structural/spectroscopic characterization with clear peak/scale labels.",
+            ),
+            DomainCriterion(
+                id="uncertainty_error",
+                label="Measurement Uncertainty & Error Propagation",
+                pattern=re.compile(r"(±|\berror bar|\buncertainty|\bstandard deviation|\bconvergence|\bboundary condition)", re.IGNORECASE),
+                severity="medium",
+                recommendation="Quantify measurement uncertainty, error bars, or numerical convergence tolerances.",
+            ),
+        ),
+    ),
+    "climate_env": DomainProfile(
+        id="climate_env",
+        label="Climate & Environmental Science",
+        description="Evaluates climate/earth-system models, spatial-temporal scales, emission scenarios, uncertainty, and open geospatial data.",
+        keyword_pattern=re.compile(
+            r"\b(climate|emission|carbon|greenhouse|precipitation|temperature anomaly|cmip6|"
+            r"ipcc|watershed|biodiversity|ecosystem|remote sensing|geospatial|aerosol|sea level)\b",
+            re.IGNORECASE,
+        ),
+        criteria=(
+            DomainCriterion(
+                id="scenario_baseline",
+                label="Climate Scenarios & Historical Baselines",
+                pattern=re.compile(r"\b(cmip\d|ssp\d|rcp\d|ipcc|reanalysis|era5|baseline period|pre-industrial)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Specify climate/emission scenarios (e.g., SSP/RCP, CMIP6) and historical reference periods.",
+            ),
+            DomainCriterion(
+                id="spatial_temporal",
+                label="Spatial & Temporal Resolution",
+                pattern=re.compile(r"\b(spatial resolution|temporal resolution|grid|km|catchment|satellite|modis|landsat)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Document spatial/temporal resolution, downscaling methods, and sensor/station coverage.",
+            ),
+            DomainCriterion(
+                id="env_uncertainty",
+                label="Model Ensemble & Uncertainty Bounds",
+                pattern=re.compile(r"\b(ensemble|multi-model|uncertainty|confidence interval|bias correction|sensitivity)\b", re.IGNORECASE),
+                severity="medium",
+                recommendation="Report multi-model ensemble spread, bias-correction assumptions, and uncertainty bounds.",
+            ),
+        ),
+    ),
+    "law_policy": DomainProfile(
+        id="law_policy",
+        label="Law, Governance & Public Policy",
+        description="Evaluates statutory/jurisdictional scope, doctrinal or empirical methodology, primary legal authorities, and normative limits.",
+        keyword_pattern=re.compile(
+            r"\b(statute|regulation|constitutional|jurisdiction|gdpr|copyright|liability|"
+            r"case law|judicial|legislation|governance|compliance|antitrust|policy framework)\b",
+            re.IGNORECASE,
+        ),
+        criteria=(
+            DomainCriterion(
+                id="jurisdiction_scope",
+                label="Jurisdictional & Regulatory Scope",
+                pattern=re.compile(r"\b(jurisdiction|federal|eu|statute|directive|regulation|constitution|court)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Clearly bound the jurisdictional, statutory, and temporal scope of the legal/policy analysis.",
+            ),
+            DomainCriterion(
+                id="primary_authorities",
+                label="Primary Legal Authorities & Citations",
+                pattern=re.compile(r"\b(v\.|section\s+\d+|article\s+\d+|u\.s\.c\.|c\.f\.r\.|case law|precedent)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Ground doctrinal claims in primary legal authorities (statutes, regulations, and judicial precedent).",
+            ),
+            DomainCriterion(
+                id="counterarguments",
+                label="Counterarguments & Policy Trade-offs",
+                pattern=re.compile(r"\b(counterargument|trade-off|enforcement|compliance cost|limitation|comparative)\b", re.IGNORECASE),
+                severity="medium",
+                recommendation="Address competing legal interpretations, enforcement feasibility, and policy trade-offs.",
+            ),
+        ),
+    ),
+    "robotics": DomainProfile(
+        id="robotics",
+        label="Robotics & Control Systems",
+        description="Evaluates kinematics/control stability, sim-to-real transfer, hardware platform specs, real-time latency, and safety bounds.",
+        keyword_pattern=re.compile(
+            r"\b(robot|manipulator|autonomous|slam|trajectory|kinematics|control loop|"
+            r"pid|mpc|ros|lidar|actuator|sim-to-real|navigation|uav|quadrotor)\b",
+            re.IGNORECASE,
+        ),
+        criteria=(
+            DomainCriterion(
+                id="platform_sensors",
+                label="Robot Hardware & Sensor Suite",
+                pattern=re.compile(r"\b(lidar|imu|camera|dof|actuator|ros|gazebo|isaac|hardware|payload)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Document robot platform kinematics/DOF, sensor suite, and simulator/hardware specifications.",
+            ),
+            DomainCriterion(
+                id="sim_to_real",
+                label="Real-World Validation / Sim-to-Real",
+                pattern=re.compile(r"\b(sim-to-real|real-world|physical experiment|field test|hardware experiment)\b", re.IGNORECASE),
+                severity="high",
+                recommendation="Include physical hardware experiments or explicitly analyze the sim-to-real gap.",
+            ),
+            DomainCriterion(
+                id="control_stability",
+                label="Stability, Latency & Safety Bounds",
+                pattern=re.compile(r"\b(lyapunov|stability|hz|control frequency|collision|safety|success rate|tracking error)\b", re.IGNORECASE),
+                severity="medium",
+                recommendation="Report control loop frequency (Hz), tracking error, success rate, and safety/stability guarantees.",
+            ),
+        ),
+    ),
     "general": DomainProfile(
         id="general",
         label="General STEM & Interdisciplinary",

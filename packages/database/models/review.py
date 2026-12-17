@@ -31,6 +31,7 @@ class PaperReview(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     dimensions: Mapped[dict[str, Any]] = mapped_column(PortableJSONB, nullable=False, default=dict)
+    domain_context: Mapped[dict[str, Any] | None] = mapped_column(PortableJSONB, nullable=True)
     findings: Mapped[list[dict[str, Any]]] = mapped_column(PortableJSONB, nullable=False, default=list)
     strengths: Mapped[list[str]] = mapped_column(PortableJSONB, nullable=False, default=list)
     weaknesses: Mapped[list[str]] = mapped_column(PortableJSONB, nullable=False, default=list)
