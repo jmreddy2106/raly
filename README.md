@@ -6,6 +6,10 @@ Raly is an AI-assisted research intelligence platform for paper discovery,
 metadata indexing, evidence-backed paper review, literature search,
 similarity analysis, and research analytics.
 
+## Demo
+
+![Raly Demo](docs/assets/raly-demo.gif)
+
 ## Development strategy
 
 1. Build and validate a local proof of concept.
